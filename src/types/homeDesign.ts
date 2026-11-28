@@ -239,6 +239,7 @@ export interface SavedHomeProject {
   lot: LotGeometry;
   estate: EstateGuidelineProfile;
   design: HomeDesignModel;
+  scene?: import('./architecture').ArchitecturalScene;
   importedAssetMeta?: Omit<ImportedAssetSummary, 'underlayDataUrl' | 'vectors'> | null;
   complianceSummary: {
     gfaSqm: number;

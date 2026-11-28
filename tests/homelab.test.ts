@@ -7,6 +7,12 @@ import {
   signUpAccount,
 } from '../src/data/cloudHomeStore';
 import { ACTIVE_TRADING_ESTATES, getEstatesForState } from '../src/data/tradingEstates';
+import { buildArchitecturalPreset } from '../src/engines/cad/architecturalPresets';
+import {
+  computeSceneMetrics,
+  convertDxfVectorsToWalls,
+  syncSceneToComplianceModel,
+} from '../src/engines/cad/geometryQueries';
 import {
   createInitialDesignForEstate,
   evaluateDualGateCompliance,
@@ -50,6 +56,62 @@ function makeLot(state: LotGeometry['state'], w = 14, d = 32): LotGeometry {
   };
 }
 
+describe('HomeLab. DA — BIM/CAD Free-Design Scene Graph, Townhomes & Elemental QS', () => {
+  it('builds architect-considered Pavilion and 3-Unit Townhome presets with FRL 60/60/60 party walls & Elemental QS', () => {
+    const woodlea = ACTIVE_TRADING_ESTATES[0];
+    const lotHome = makeLot('VIC', 14, 32);
+    const homeScene = buildArchitecturalPreset('pavilion-4bed', lotHome, woodlea);
+    const homeMetrics = computeSceneMetrics(lotHome, homeScene);
+    expect(homeScene.walls.length).toBeGreaterThanOrEqual(12);
+    expect(homeScene.openings.length).toBeGreaterThanOrEqual(8);
+    expect(homeMetrics.totalGfaSqm).toBeGreaterThan(150);
+    expect(homeMetrics.totalQsCostAud).toBeGreaterThan(250000);
+    expect(homeMetrics.qsBreakdown.length).toBeGreaterThanOrEqual(6);
+
+    // 3-Unit Townhome Row
+    const lotTh = makeLot('VIC', 18, 32);
+    const thScene = buildArchitecturalPreset('townhome-row-3unit', lotTh, woodlea);
+    const thMetrics = computeSceneMetrics(lotTh, thScene);
+    expect(thScene.dwellingCount).toBe(3);
+    expect(thScene.storeys).toBe(2);
+    expect(thMetrics.partyFireWallLengthM).toBeGreaterThan(30);
+    expect(thMetrics.upperOverlookingAlerts).toBe(0); // Rear upper windows default to 1700mm privacy sill!
+
+    // Lowering a rear upper-floor sill below 1700mm triggers Clause 55 overlooking alert
+    const breachedTh = {
+      ...thScene,
+      openings: thScene.openings.map((o) =>
+        o.level === 2 && o.kind === 'high-sill-window' ? { ...o, sillMm: 900 } : o,
+      ),
+    };
+    expect(computeSceneMetrics(lotTh, breachedTh).upperOverlookingAlerts).toBeGreaterThanOrEqual(1);
+  });
+
+  it('converts imported DXF vector segments directly into editable parametric WallNodes', () => {
+    const walls = convertDxfVectorsToWalls([
+      { x1: 1, y1: 4, x2: 13, y2: 4, layer: 'WALLS' },
+      { x1: 6, y1: 4, x2: 6, y2: 18, layer: 'INTERNAL' },
+      { x1: 9, y1: 4, x2: 9, y2: 18, layer: 'PARTY_FIRE' },
+    ]);
+    expect(walls).toHaveLength(3);
+    expect(walls[0].wallType).toBe('external-brick');
+    expect(walls[1].wallType).toBe('internal-stud');
+    expect(walls[2].wallType).toBe('party-fire-frl60');
+  });
+
+  it('syncs live BIM scene measurements cleanly into Dual-Gate compliance evaluation', () => {
+    const woodlea = ACTIVE_TRADING_ESTATES[0];
+    const lot = makeLot('VIC', 14, 32);
+    const scene = buildArchitecturalPreset('pavilion-4bed', lot, woodlea);
+    const base = createInitialDesignForEstate(woodlea, lot);
+    const synced = syncSceneToComplianceModel(base, lot, scene);
+    const report = evaluateDualGateCompliance(lot, woodlea, synced);
+    expect(report.gate1FailCount).toBe(0);
+    expect(report.gate2FailCount).toBe(0);
+    expect(report.readyForSubmission).toBe(true);
+  });
+});
+
 describe('HomeLab. DA — Universal 8-State & Dual-Gate Compliance Engine', () => {
   it('provides active trading estates and statutory siting codes for all 8 Australian states and territories', () => {
     for (const st of AUSTRALIAN_STATES) {
@@ -67,7 +129,6 @@ describe('HomeLab. DA — Universal 8-State & Dual-Gate Compliance Engine', () =
     const lot = makeLot('VIC', 14.0, 32.0);
     const base = createInitialDesignForEstate(woodlea, lot);
 
-    // Introduce explicit Gate 1 and Gate 2 violations
     const breached = {
       ...base,
       frontSetbackM: 2.5,
@@ -127,7 +188,6 @@ describe('HomeLab. DA — Commercial Imports, Exporters & Validation Bounds', ()
     const dxfImport = parseDxfContent(dxf, 'export.dxf', dxf.length, lot);
     expect(dxfImport.asset.entityCount).toBeGreaterThan(8);
     expect(dxfImport.asset.layers).toContain('LOT_BOUNDARY');
-
     expect(() => parseDxfContent('corrupt text', 'bad.dxf', 12, lot)).toThrow(/DXF/i);
 
     const ifc = buildOpenBimIfc4('Test Residence', lot, woodlea, design);
@@ -184,6 +244,7 @@ describe('HomeLab. DA — Private Data Wall & Idempotent Save Protection', () =>
 
     const estate = ACTIVE_TRADING_ESTATES[0];
     const lot = makeLot('VIC', 14, 32);
+    const scene = buildArchitecturalPreset('pavilion-4bed', lot, estate);
     const design = createInitialDesignForEstate(estate, lot);
     const report = evaluateDualGateCompliance(lot, estate, design);
 
@@ -194,6 +255,7 @@ describe('HomeLab. DA — Private Data Wall & Idempotent Save Protection', () =>
       lot,
       estate,
       design,
+      scene,
       complianceSummary: {
         gfaSqm: report.totalGfaSqm,
         squares: report.australianSquares,
@@ -216,13 +278,8 @@ describe('HomeLab. DA — Private Data Wall & Idempotent Save Protection', () =>
     const aProjects = await listUserProjects(userA);
     expect(aProjects.length).toBe(1);
 
-    // Strict Private Data Wall: User B & unauthenticated requests get null
-    const leakedToB = await getPrivateProjectById(userB, r1.id);
-    expect(leakedToB).toBeNull();
-    const leakedAnon = await getPrivateProjectById(null, r1.id);
-    expect(leakedAnon).toBeNull();
-
-    const ownerRead = await getPrivateProjectById(userA, r1.id);
-    expect(ownerRead?.name).toBe('Private Residence Alpha');
+    expect(await getPrivateProjectById(userB, r1.id)).toBeNull();
+    expect(await getPrivateProjectById(null, r1.id)).toBeNull();
+    expect((await getPrivateProjectById(userA, r1.id))?.scene?.walls.length).toBe(scene.walls.length);
   });
 });

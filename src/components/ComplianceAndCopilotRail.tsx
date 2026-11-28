@@ -20,6 +20,7 @@ interface ComplianceAndCopilotRailProps {
   lot: LotGeometry;
   estate: EstateGuidelineProfile;
   report: ComplianceReport;
+  overlookingAlerts: number;
   messages: AiChatMessage[];
   aiBusy: boolean;
   aiError: string | null;
@@ -31,29 +32,27 @@ interface ComplianceAndCopilotRailProps {
 function CheckRow({ item }: { item: ComplianceCheckItem }) {
   const isPass = item.status === 'pass';
   const isAdv = item.status === 'advisory';
+  const colorVar = isPass ? 'var(--studio-ok)' : isAdv ? 'var(--studio-warn)' : 'var(--studio-err)';
+  const bgVar = isPass ? 'var(--studio-ok-bg)' : isAdv ? 'var(--studio-warn-bg)' : 'var(--studio-err-bg)';
+
   return (
-    <li className="rounded-lg border border-slate-800 bg-[#0b0f17] p-2.5 space-y-1 text-xs">
+    <li className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-canvas)] p-2.5 space-y-1 text-xs">
       <div className="flex items-start justify-between gap-2">
-        <span className="font-medium text-slate-100 leading-snug">{item.title}</span>
+        <span className="font-medium text-[var(--studio-ink)] leading-snug">{item.title}</span>
         <span
-          className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold shrink-0 ${
-            isPass
-              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-              : isAdv
-                ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                : 'bg-rose-500/20 text-rose-200 border border-rose-500/40'
-          }`}
+          className="px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold shrink-0"
+          style={{ color: colorVar, backgroundColor: bgVar }}
         >
           {isPass ? 'PASS' : isAdv ? 'ADVISORY' : 'FAIL'}
         </span>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono text-[11px] text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono text-[11px] text-[var(--studio-ink-muted)]">
         <span>Actual: {item.measured}</span>
         <span>Rule: {item.required}</span>
       </div>
-      <div className="text-[11px] text-sky-400/90 font-mono">{item.clauseRef}</div>
+      <div className="text-[11px] font-mono text-[var(--studio-accent)]">{item.clauseRef}</div>
       {!isPass && (
-        <div className="text-[11px] text-amber-200/90 pt-0.5">{item.remediationHint}</div>
+        <div className="text-[11px] text-[var(--studio-ink-muted)] pt-0.5">{item.remediationHint}</div>
       )}
     </li>
   );
@@ -63,6 +62,7 @@ export function ComplianceAndCopilotRail({
   lot,
   estate,
   report,
+  overlookingAlerts,
   messages,
   aiBusy,
   aiError,
@@ -72,18 +72,18 @@ export function ComplianceAndCopilotRail({
 }: ComplianceAndCopilotRailProps) {
   const [prompt, setPrompt] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
-  const totalFailures = report.gate1FailCount + report.gate2FailCount;
+  const totalFailures = report.gate1FailCount + report.gate2FailCount + overlookingAlerts;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (aiBusy) return;
     const trimmed = prompt.trim();
     if (!trimmed) {
-      setInputError('Enter a plain-English instruction for the AI Co-Pilot.');
+      setInputError('Enter a plain-English architectural brief or code question.');
       return;
     }
     if (!/[a-zA-Z0-9]/.test(trimmed)) {
-      setInputError('Please include letters or numbers in your design instruction.');
+      setInputError('Please include letters or numbers in your instruction.');
       return;
     }
     setInputError(null);
@@ -93,85 +93,98 @@ export function ComplianceAndCopilotRail({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Dual-Gate Compliance HUD */}
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-3.5 space-y-3">
+      {/* Dual-Gate Compliance Panel */}
+      <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Dual-Gate Compliance Engine
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--studio-ink)]">
+              Dual-Gate Compliance
             </h2>
-            <p className="text-[11px] text-slate-400">
-              Deterministic rules · {estate.estateName} + {lot.state}
+            <p className="text-[11px] text-[var(--studio-ink-muted)]">
+              {estate.estateName} + {lot.state} Statutory Code
             </p>
           </div>
           <span
-            className={`px-2 py-1 rounded-full text-xs font-mono font-semibold ${
-              report.readyForSubmission
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                : 'bg-rose-500/20 text-rose-200 border border-rose-500/40'
-            }`}
+            className="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold"
+            style={{
+              color: totalFailures === 0 ? 'var(--studio-ok)' : 'var(--studio-err)',
+              backgroundColor: totalFailures === 0 ? 'var(--studio-ok-bg)' : 'var(--studio-err-bg)',
+            }}
           >
-            {report.readyForSubmission ? '100% PASS' : `${totalFailures} ALERT${totalFailures === 1 ? '' : 'S'}`}
+            {totalFailures === 0 ? '100% PASS' : `${totalFailures} ALERT${totalFailures === 1 ? '' : 'S'}`}
           </span>
         </div>
+
+        {overlookingAlerts > 0 && (
+          <div
+            className="rounded-lg border px-2.5 py-2 text-[11px]"
+            style={{
+              borderColor: 'var(--studio-warn)',
+              backgroundColor: 'var(--studio-warn-bg)',
+              color: 'var(--studio-ink)',
+            }}
+          >
+            <strong>ResCode Cl.54/55 Overlooking Alert:</strong> {overlookingAlerts} upper-floor
+            window(s) within 9m of side/rear title have sill &lt; 1700mm. Raise sill to 1700mm or
+            click AI Auto-Fix.
+          </div>
+        )}
 
         {totalFailures > 0 && (
           <button
             type="button"
             onClick={onAutoFixAll}
-            className="w-full min-h-[42px] rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+            className="w-full min-h-[40px] rounded-lg bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] text-[var(--studio-accent-ink)] font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
-            <Wrench className="w-4 h-4" />
-            AI Auto-Fix All {totalFailures} Code Violation{totalFailures === 1 ? '' : 's'}
+            <Wrench className="w-3.5 h-3.5" />
+            AI Auto-Fix {totalFailures} Compliance Issue{totalFailures === 1 ? '' : 's'}
           </button>
         )}
 
         {/* Gate 1: Estate Developer / DAP */}
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs font-semibold">
-            <span className="flex items-center gap-1.5 text-white">
+            <span className="flex items-center gap-1.5 text-[var(--studio-ink)]">
               {report.gate1FailCount === 0 ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--studio-ok)]" />
               ) : (
-                <ShieldAlert className="w-4 h-4 text-rose-400" />
+                <ShieldAlert className="w-3.5 h-3.5 text-[var(--studio-err)]" />
               )}
-              Gate 1 · Estate DAP Guidelines
+              Gate 1 · Estate DAP
             </span>
             <span
-              className={`font-mono ${
-                report.gate1FailCount === 0 ? 'text-emerald-400' : 'text-rose-300'
-              }`}
+              className="font-mono"
+              style={{ color: report.gate1FailCount === 0 ? 'var(--studio-ok)' : 'var(--studio-err)' }}
             >
               {report.gate1PassCount}/{report.gate1Checks.length}
             </span>
           </div>
-          <ul className="space-y-1.5 max-h-[210px] overflow-y-auto pr-0.5">
+          <ul className="space-y-1.5 max-h-[190px] overflow-y-auto pr-0.5">
             {report.gate1Checks.map((item) => (
               <CheckRow key={item.id} item={item} />
             ))}
           </ul>
         </div>
 
-        {/* Gate 2: Statutory NCC 2022 + 8-State Siting */}
-        <div className="space-y-2 pt-2 border-t border-slate-800">
+        {/* Gate 2: NCC 2022 + State Code */}
+        <div className="space-y-1.5 pt-2 border-t border-[var(--studio-border)]">
           <div className="flex items-center justify-between text-xs font-semibold">
-            <span className="flex items-center gap-1.5 text-white">
+            <span className="flex items-center gap-1.5 text-[var(--studio-ink)]">
               {report.gate2FailCount === 0 ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--studio-ok)]" />
               ) : (
-                <AlertTriangle className="w-4 h-4 text-amber-400" />
+                <AlertTriangle className="w-3.5 h-3.5 text-[var(--studio-warn)]" />
               )}
-              Gate 2 · NCC 2022 + {lot.state} Code
+              Gate 2 · NCC 2022 + {lot.state}
             </span>
             <span
-              className={`font-mono ${
-                report.gate2FailCount === 0 ? 'text-emerald-400' : 'text-amber-300'
-              }`}
+              className="font-mono"
+              style={{ color: report.gate2FailCount === 0 ? 'var(--studio-ok)' : 'var(--studio-warn)' }}
             >
               {report.gate2PassCount}/{report.gate2Checks.length}
             </span>
           </div>
-          <ul className="space-y-1.5 max-h-[220px] overflow-y-auto pr-0.5">
+          <ul className="space-y-1.5 max-h-[200px] overflow-y-auto pr-0.5">
             {report.gate2Checks.map((item) => (
               <CheckRow key={item.id} item={item} />
             ))}
@@ -179,26 +192,26 @@ export function ComplianceAndCopilotRail({
         </div>
       </div>
 
-      {/* AI Design & Restriction Co-Pilot */}
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-3.5 flex flex-col gap-3">
+      {/* Architectural AI Partner */}
+      <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-sky-400" />
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
-              AI Design Co-Pilot
+            <Sparkles className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--studio-ink)]">
+              AI Studio Partner
             </h3>
           </div>
-          <span className="text-[11px] font-mono text-slate-400">Code-Grounded</span>
+          <span className="text-[11px] font-mono text-[var(--studio-ink-soft)]">Code-Grounded</span>
         </div>
 
-        <div className="space-y-2 max-h-[210px] overflow-y-auto pr-0.5">
+        <div className="space-y-2 max-h-[190px] overflow-y-auto pr-0.5">
           {messages.map((m) => (
             <div
               key={m.id}
               className={`rounded-lg p-2.5 text-xs leading-relaxed whitespace-pre-line ${
                 m.role === 'user'
-                  ? 'bg-sky-500/15 border border-sky-500/30 text-sky-100 ml-4'
-                  : 'bg-[#0b0f17] border border-slate-800 text-slate-200'
+                  ? 'bg-[var(--studio-surface-2)] border border-[var(--studio-border-strong)] text-[var(--studio-ink)] ml-4'
+                  : 'bg-[var(--studio-canvas)] border border-[var(--studio-border)] text-[var(--studio-ink)]'
               }`}
             >
               <div>{m.content}</div>
@@ -207,16 +220,15 @@ export function ComplianceAndCopilotRail({
                   type="button"
                   disabled={m.applied}
                   onClick={() => onApplyProposedPatch(m.id, m.proposedPatch!)}
-                  className="mt-2 px-3 py-1.5 rounded-md bg-sky-500 hover:bg-sky-400 disabled:bg-emerald-900/40 disabled:text-emerald-300 text-slate-950 font-semibold text-xs cursor-pointer"
+                  className="mt-2 px-3 py-1 rounded-md bg-[var(--studio-accent)] disabled:opacity-60 text-[var(--studio-accent-ink)] font-semibold text-xs cursor-pointer"
                 >
-                  {m.applied ? 'Applied to Design' : m.proposedActionLabel}
+                  {m.applied ? 'Applied to Scene' : m.proposedActionLabel}
                 </button>
               )}
             </div>
           ))}
         </div>
 
-        {/* Quick Grounded Prompt Chips */}
         <div className="flex flex-wrap gap-1.5">
           {[
             'Explain estate restrictions',
@@ -229,7 +241,7 @@ export function ComplianceAndCopilotRail({
               type="button"
               disabled={aiBusy}
               onClick={() => onSendPrompt(chip)}
-              className="px-2 py-1 rounded-md bg-[#0b0f17] border border-slate-800 hover:border-sky-500/50 text-[11px] text-slate-300 hover:text-sky-300 cursor-pointer"
+              className="px-2 py-1 rounded-md bg-[var(--studio-surface-2)] border border-[var(--studio-border)] hover:border-[var(--studio-accent)] text-[11px] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] cursor-pointer"
             >
               {chip}
             </button>
@@ -237,7 +249,11 @@ export function ComplianceAndCopilotRail({
         </div>
 
         {(inputError || aiError) && (
-          <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-2 text-xs text-rose-200">
+          <div
+            role="alert"
+            className="rounded-lg border px-2.5 py-2 text-xs"
+            style={{ borderColor: 'var(--studio-err)', backgroundColor: 'var(--studio-err-bg)', color: 'var(--studio-err)' }}
+          >
             {inputError || aiError}
           </div>
         )}
@@ -250,17 +266,17 @@ export function ComplianceAndCopilotRail({
               setPrompt(e.target.value);
               if (inputError) setInputError(null);
             }}
-            placeholder="Ask about estate rules or design layout..."
+            placeholder="Ask about estate covenants, setbacks, or layouts..."
             aria-label="AI Design Co-Pilot prompt"
-            className="flex-1 min-w-0 rounded-lg border border-slate-700 bg-[#0b0f17] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            className="flex-1 min-w-0 rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-xs text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
           />
           <button
             type="submit"
             disabled={aiBusy}
             aria-label="Send prompt to AI Co-Pilot"
-            className="min-w-[44px] min-h-[40px] rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 flex items-center justify-center cursor-pointer shrink-0"
+            className="min-w-[42px] min-h-[38px] rounded-lg bg-[var(--studio-ink)] hover:opacity-90 disabled:opacity-60 text-[var(--studio-surface)] flex items-center justify-center cursor-pointer shrink-0"
           >
-            <Send className="w-4 h-4" />
+            <Send className="w-3.5 h-3.5" />
           </button>
         </form>
       </div>
