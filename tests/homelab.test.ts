@@ -1,0 +1,228 @@
+import { describe, expect, it } from 'vitest';
+import { AUSTRALIAN_STATES, getMga2020FromLng } from '../src/bridge/types';
+import {
+  getPrivateProjectById,
+  listUserProjects,
+  saveUserProjectIdempotent,
+  signUpAccount,
+} from '../src/data/cloudHomeStore';
+import { ACTIVE_TRADING_ESTATES, getEstatesForState } from '../src/data/tradingEstates';
+import {
+  createInitialDesignForEstate,
+  evaluateDualGateCompliance,
+  getStateStatutoryCode,
+  solveComplianceAutoFix,
+  validateEmailInput,
+  validateLotBounds,
+  validateProjectNameInput,
+} from '../src/engines/compliance/dualGateEngine';
+import {
+  PRE_CERTIFICATION_DISCLAIMER,
+  buildAreaCostCsv,
+  buildLayeredMetricDxf,
+  buildOpenBimIfc4,
+} from '../src/engines/export/exportEngine';
+import { parseEstateGuidelineText } from '../src/engines/guidelines/guidelineParser';
+import {
+  parseDxfContent,
+  parseGeoJsonOrKml,
+  parseIfcContent,
+  validateImportFile,
+} from '../src/engines/import/importEngine';
+import type { LotGeometry } from '../src/types/homeDesign';
+
+function makeLot(state: LotGeometry['state'], w = 14, d = 32): LotGeometry {
+  return {
+    widthM: w,
+    depthM: d,
+    frontageType: 'standard',
+    orientationDeg: 180,
+    state,
+    lga: 'Test Council',
+    address: `12 Sample St, ${state}`,
+    parcelId: 'Lot 101',
+    lat: -37.72,
+    lng: 144.66,
+    slopePct: 1,
+    balRating: 'BAL-LOW',
+    rearEasementM: 2.0,
+    sideEasementM: 0,
+  };
+}
+
+describe('HomeLab. DA — Universal 8-State & Dual-Gate Compliance Engine', () => {
+  it('provides active trading estates and statutory siting codes for all 8 Australian states and territories', () => {
+    for (const st of AUSTRALIAN_STATES) {
+      expect(getEstatesForState(st).length).toBeGreaterThanOrEqual(1);
+      const code = getStateStatutoryCode(st, 420);
+      expect(code.codeName.length).toBeGreaterThan(5);
+      expect(code.minFrontSetbackM).toBeGreaterThan(0);
+    }
+    expect(getMga2020FromLng(144.96).mgaEpsg).toBe('EPSG:7855');
+    expect(getMga2020FromLng(115.86).mgaEpsg).toBe('EPSG:7850');
+  });
+
+  it('detects both Gate 1 (Estate DAP) and Gate 2 (NCC 2022 Part H8) violations and resolves them deterministically', () => {
+    const woodlea = ACTIVE_TRADING_ESTATES[0];
+    const lot = makeLot('VIC', 14.0, 32.0);
+    const base = createInitialDesignForEstate(woodlea, lot);
+
+    // Introduce explicit Gate 1 and Gate 2 violations
+    const breached = {
+      ...base,
+      frontSetbackM: 2.5,
+      garageWidthM: 6.8,
+      entryCorridorWidthMm: 880,
+      entryDoorClearWidthMm: 760,
+      ceilingHeightGroundMm: 2200,
+    };
+
+    const failReport = evaluateDualGateCompliance(lot, woodlea, breached);
+    expect(failReport.readyForSubmission).toBe(false);
+    expect(failReport.gate1FailCount).toBeGreaterThanOrEqual(2);
+    expect(failReport.gate2FailCount).toBeGreaterThanOrEqual(3);
+
+    const { nextDesign, changes } = solveComplianceAutoFix(lot, woodlea, breached);
+    expect(changes.length).toBeGreaterThan(0);
+    const fixedReport = evaluateDualGateCompliance(lot, woodlea, nextDesign);
+    expect(fixedReport.gate1FailCount).toBe(0);
+    expect(fixedReport.gate2FailCount).toBe(0);
+    expect(fixedReport.readyForSubmission).toBe(true);
+  });
+
+  it('extracts structured numerical constraints from pasted Estate Design Guideline text', () => {
+    const parsed = parseEstateGuidelineText(
+      'Primary street setback 4.5m minimum. Side setback 1.0m. Garage max 40% of lot frontage and set back 900mm behind front facade. Site coverage 55% maximum. Private open space 45 m2. Dark roofs are prohibited. Minimum roof pitch 22 degrees.',
+      {
+        estateName: 'Willow Creek Estate',
+        state: 'NSW',
+        sourceDocTitle: 'Willow_Creek_Guidelines.pdf',
+        provenance: 'Uploaded Official Estate Guideline PDF',
+      },
+    );
+    expect(parsed.rules.minFrontSetbackM).toBe(4.5);
+    expect(parsed.rules.maxGarageFrontagePct).toBe(40);
+    expect(parsed.rules.maxSiteCoveragePct).toBe(55);
+    expect(parsed.rules.minPrivateOpenSpaceSqm).toBe(45);
+    expect(parsed.rules.prohibitDarkRoof).toBe(true);
+    expect(parsed.rules.clauses.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('HomeLab. DA — Commercial Imports, Exporters & Validation Bounds', () => {
+  it('enforces file extension allowlist, 0-byte rejection, and 25 MB upload safety cap', () => {
+    expect(validateImportFile({ name: 'notes.txt', size: 120 })).toMatch(/Unsupported file type/i);
+    expect(validateImportFile({ name: 'empty.dxf', size: 0 })).toMatch(/empty/i);
+    expect(validateImportFile({ name: 'huge.ifc', size: 30 * 1024 * 1024 })).toMatch(/25 MB/i);
+    expect(validateImportFile({ name: 'plan.dxf', size: 2048 })).toBeNull();
+  });
+
+  it('parses valid DXF, IFC4, and GeoJSON files and rejects corrupted files cleanly', () => {
+    const lot = makeLot('VIC', 14, 32);
+    const woodlea = ACTIVE_TRADING_ESTATES[0];
+    const design = createInitialDesignForEstate(woodlea, lot);
+    const report = evaluateDualGateCompliance(lot, woodlea, design);
+
+    const dxf = buildLayeredMetricDxf(lot, design, report);
+    const dxfImport = parseDxfContent(dxf, 'export.dxf', dxf.length, lot);
+    expect(dxfImport.asset.entityCount).toBeGreaterThan(8);
+    expect(dxfImport.asset.layers).toContain('LOT_BOUNDARY');
+
+    expect(() => parseDxfContent('corrupt text', 'bad.dxf', 12, lot)).toThrow(/DXF/i);
+
+    const ifc = buildOpenBimIfc4('Test Residence', lot, woodlea, design);
+    const ifcImport = parseIfcContent(ifc, 'model.ifc', ifc.length);
+    expect(ifcImport.asset.entityCount).toBeGreaterThan(5);
+    expect(() => parseIfcContent('bad ifc', 'bad.ifc', 7)).toThrow(/ISO-10303-21/i);
+
+    const geojson = JSON.stringify({
+      type: 'Feature',
+      properties: {},
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [144.664, -37.717],
+            [144.66416, -37.717],
+            [144.66416, -37.71728],
+            [144.664, -37.71728],
+            [144.664, -37.717],
+          ],
+        ],
+      },
+    });
+    const geoImport = parseGeoJsonOrKml(geojson, 'lot.geojson', geojson.length);
+    expect(geoImport.suggestedLotPatch?.widthM).toBeGreaterThan(8);
+
+    const csv = buildAreaCostCsv('Test Residence', lot, woodlea, design, report);
+    expect(csv).toContain(PRE_CERTIFICATION_DISCLAIMER.slice(0, 40));
+  });
+
+  it('rejects malformed emails, blank/symbol project names, and negative lot dimensions', () => {
+    expect(validateEmailInput('not-an-email')).not.toBeNull();
+    expect(validateEmailInput('studio@homelab.com.au')).toBeNull();
+    expect(validateProjectNameInput('')).not.toBeNull();
+    expect(validateProjectNameInput('!@#$%^&*()')).not.toBeNull();
+    expect(validateProjectNameInput('Lot 4218 Residence')).toBeNull();
+    expect(validateLotBounds(-10, 30)).not.toBeNull();
+    expect(validateLotBounds(14, 32)).toBeNull();
+  });
+});
+
+describe('HomeLab. DA — Private Data Wall & Idempotent Save Protection', () => {
+  it('isolates saved projects strictly between accounts and prevents duplicate records on rapid saves', async () => {
+    const userA = await signUpAccount({
+      email: `user-a-${Date.now()}@example.com`,
+      password: 'password123',
+      displayName: 'Studio A',
+    });
+    const userB = await signUpAccount({
+      email: `user-b-${Date.now()}@example.com`,
+      password: 'password123',
+      displayName: 'Studio B',
+    });
+
+    const estate = ACTIVE_TRADING_ESTATES[0];
+    const lot = makeLot('VIC', 14, 32);
+    const design = createInitialDesignForEstate(estate, lot);
+    const report = evaluateDualGateCompliance(lot, estate, design);
+
+    const payload = {
+      id: '',
+      name: 'Private Residence Alpha',
+      notes: 'Confidential lot',
+      lot,
+      estate,
+      design,
+      complianceSummary: {
+        gfaSqm: report.totalGfaSqm,
+        squares: report.australianSquares,
+        gate1Passed: report.gate1FailCount === 0,
+        gate2Passed: report.gate2FailCount === 0,
+        overallScorePct: report.overallScorePct,
+      },
+    };
+
+    const idemKey = `idem_${Date.now()}`;
+    const [r1, r2, r3] = await Promise.all([
+      saveUserProjectIdempotent(userA, payload, idemKey),
+      saveUserProjectIdempotent(userA, payload, idemKey),
+      saveUserProjectIdempotent(userA, payload, idemKey),
+    ]);
+
+    expect(r1.id).toBe(r2.id);
+    expect(r2.id).toBe(r3.id);
+
+    const aProjects = await listUserProjects(userA);
+    expect(aProjects.length).toBe(1);
+
+    // Strict Private Data Wall: User B & unauthenticated requests get null
+    const leakedToB = await getPrivateProjectById(userB, r1.id);
+    expect(leakedToB).toBeNull();
+    const leakedAnon = await getPrivateProjectById(null, r1.id);
+    expect(leakedAnon).toBeNull();
+
+    const ownerRead = await getPrivateProjectById(userA, r1.id);
+    expect(ownerRead?.name).toBe('Private Residence Alpha');
+  });
+});

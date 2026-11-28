@@ -1,0 +1,42 @@
+{
+  "name": "homelab-au",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "HomeLab. DA — AI-powered commercial home design studio with 2D/3D CAD/BIM/PDF imports, Australian NCC 2022 & 8-state building code compliance, active trading land estate design guidelines, and @devaware/os-bridge integration.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@turf/turf": "^7.4.0",
+    "dxf-parser": "^1.1.2",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "lucide-react": "^1.79.0",
+    "pdfjs-dist": "^5.4.149",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "jsdom": "^27.0.0",
+    "oxlint": "^1.90.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vite": "^8.3.6",
+    "vitest": "^4.1.0"
+  }
+}
