@@ -10,6 +10,7 @@ import {
   PanelRightOpen,
   Redo2,
   Save,
+  Sparkles,
   Sun,
   Undo2,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ import { EstateDiscoveryPanel } from './components/EstateDiscoveryPanel';
 import { ExportsAndHistoryPanel } from './components/ExportsAndHistoryPanel';
 import { FreeDesignCanvas2D } from './components/FreeDesignCanvas2D';
 import { ImportHubPanel } from './components/ImportHubPanel';
+import { LotSolverModal } from './components/LotSolverModal';
 import { SchedulesAndQsPanel } from './components/SchedulesAndQsPanel';
 import {
   deleteUserProject,
@@ -48,6 +50,10 @@ import {
   TYPOLOGY_PRESETS,
   buildArchitecturalPreset,
 } from './engines/cad/architecturalPresets';
+import {
+  solveThreeArchitecturalOptions,
+  type GenerativeLotOption,
+} from './engines/cad/generativeLotSolver';
 import {
   computeSceneMetrics,
   convertDxfVectorsToWalls,
@@ -194,6 +200,7 @@ export default function App() {
   const [activeLevel, setActiveLevel] = useState<1 | 2>(1);
   const [renderActive, setRenderActive] = useState(true);
   const [bridgeEmbedded, setBridgeEmbedded] = useState(false);
+  const [solverOpen, setSolverOpen] = useState(false);
 
   // Active CAD Free-Design Tool State
   const [activeTool, setActiveTool] = useState<CadTool>('select');
@@ -279,6 +286,34 @@ export default function App() {
     draftIdemKeyRef.current = `draft_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     setSaveBanner(null);
   }, []);
+
+  const solvedOptions = useMemo(
+    () => (solverOpen ? solveThreeArchitecturalOptions(lot, estate) : []),
+    [estate, lot, solverOpen],
+  );
+
+  const handleApplySolvedOption = (opt: GenerativeLotOption) => {
+    setPastScenes((p) => [...p.slice(-24), scene]);
+    setFutureScenes([]);
+    setScene(opt.scene);
+    setManualOverrides({});
+    setActiveLevel(1);
+    setSolverOpen(false);
+    if (opt.scene.dwellingCount >= 2) {
+      setLayers((l) => ({ ...l, overlookingArcs: true }));
+    }
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `solve-${Date.now()}`,
+        role: 'assistant',
+        timestamp: new Date().toISOString(),
+        provider: 'deterministic-solver',
+        content: `Applied Option ${opt.optionLetter} (${opt.title}): ${opt.metrics.totalGfaSqm} m² (${opt.metrics.australianSquares} sq), QS $${opt.report.estimatedBuildCostAud.toLocaleString('en-AU')}, Est. Margin ${opt.estDevelopmentMarginPct}%. All walls, openings, and 3D envelope are live and editable.`,
+      },
+    ]);
+    markDraftMutated();
+  };
 
   const updateSceneWithHistory = useCallback(
     (updater: (prev: ArchitecturalScene) => ArchitecturalScene) => {
@@ -1415,6 +1450,14 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setSolverOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--studio-accent)] bg-[var(--studio-surface-2)] text-[var(--studio-accent)] hover:bg-[var(--studio-accent)] hover:text-[var(--studio-accent-ink)] text-[11px] font-semibold transition cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Solve Lot (3 Options)
+                  </button>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -1480,6 +1523,7 @@ export default function App() {
                     report={report}
                     renderActive={renderActive}
                     defaultRenderStyle={activeStageMeta.defaultRender}
+                    projectName={projectName}
                   />
                 )}
               </div>
@@ -1506,7 +1550,14 @@ export default function App() {
         )}
 
         {activeTab === 'elevations' && (
-          <ElevationsAndSectionView lot={lot} scene={scene} report={report} theme={theme} />
+          <ElevationsAndSectionView
+            lot={lot}
+            scene={scene}
+            report={report}
+            theme={theme}
+            projectName={projectName}
+            estate={estate}
+          />
         )}
 
         {activeTab === 'schedules' && (
@@ -1556,6 +1607,16 @@ export default function App() {
           />
         )}
       </main>
+
+      {solverOpen && (
+        <LotSolverModal
+          lot={lot}
+          estate={estate}
+          options={solvedOptions}
+          onApplyOption={handleApplySolvedOption}
+          onClose={() => setSolverOpen(false)}
+        />
+      )}
     </div>
   );
 }

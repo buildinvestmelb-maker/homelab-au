@@ -8,11 +8,17 @@ import {
 } from '../src/data/cloudHomeStore';
 import { ACTIVE_TRADING_ESTATES, getEstatesForState } from '../src/data/tradingEstates';
 import { buildArchitecturalPreset } from '../src/engines/cad/architecturalPresets';
+import { solveThreeArchitecturalOptions } from '../src/engines/cad/generativeLotSolver';
 import {
   computeSceneMetrics,
   convertDxfVectorsToWalls,
   syncSceneToComplianceModel,
 } from '../src/engines/cad/geometryQueries';
+import {
+  detectClosedRoomsFromWalls,
+  getResCodeB17MaxHeightAtSetback,
+  getResCodeB17ProfilePoints,
+} from '../src/engines/cad/spatialBimEngine';
 import {
   createInitialDesignForEstate,
   evaluateDualGateCompliance,
@@ -35,6 +41,7 @@ import {
   parseIfcContent,
   validateImportFile,
 } from '../src/engines/import/importEngine';
+import type { WallNode } from '../src/types/architecture';
 import type { LotGeometry } from '../src/types/homeDesign';
 
 function makeLot(state: LotGeometry['state'], w = 14, d = 32): LotGeometry {
@@ -109,6 +116,39 @@ describe('HomeLab. DA — BIM/CAD Free-Design Scene Graph, Townhomes & Elemental
     expect(report.gate1FailCount).toBe(0);
     expect(report.gate2FailCount).toBe(0);
     expect(report.readyForSubmission).toBe(true);
+  });
+
+  it('detects closed room polygons and exact areas from free-drawn T-junction wall graphs', () => {
+    const walls: WallNode[] = [
+      { id: 'w1', level: 1, x1: 1, y1: 5, x2: 11, y2: 5, thicknessMm: 240, heightMm: 2740, wallType: 'external-brick' },
+      { id: 'w2', level: 1, x1: 11, y1: 5, x2: 11, y2: 13, thicknessMm: 240, heightMm: 2740, wallType: 'external-brick' },
+      { id: 'w3', level: 1, x1: 11, y1: 13, x2: 1, y2: 13, thicknessMm: 240, heightMm: 2740, wallType: 'external-brick' },
+      { id: 'w4', level: 1, x1: 1, y1: 13, x2: 1, y2: 5, thicknessMm: 240, heightMm: 2740, wallType: 'external-brick' },
+      // T-junction internal partition splitting 10m x 8m into 4m x 8m (32m2) + 6m x 8m (48m2)
+      { id: 'w5', level: 1, x1: 5, y1: 5, x2: 5, y2: 13, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+    ];
+    const rooms = detectClosedRoomsFromWalls(walls, 1);
+    expect(rooms).toHaveLength(2);
+    const areas = rooms.map((r) => r.areaSqm).toSorted((a, b) => a - b);
+    expect(areas[0]).toBeCloseTo(32, 0);
+    expect(areas[1]).toBeCloseTo(48, 0);
+  });
+
+  it('computes Victorian ResCode B17 daylight envelope profile and synthesizes 3 buildable lot options', () => {
+    expect(getResCodeB17MaxHeightAtSetback(1.0, 1.0, 9.0)).toBeCloseTo(3.6, 1);
+    expect(getResCodeB17MaxHeightAtSetback(1.99, 1.0, 9.0)).toBeCloseTo(6.9, 1);
+    const prof = getResCodeB17ProfilePoints(1.0, 8.5);
+    expect(prof.length).toBeGreaterThanOrEqual(4);
+
+    const woodlea = ACTIVE_TRADING_ESTATES[0];
+    const wideLot = makeLot('VIC', 18, 32);
+    const options = solveThreeArchitecturalOptions(wideLot, woodlea);
+    expect(options).toHaveLength(3);
+    expect(options[0].optionLetter).toBe('A');
+    expect(options[1].optionLetter).toBe('B');
+    expect(options[2].optionLetter).toBe('C');
+    expect(options[2].scene.dwellingCount).toBe(3); // Wide 18m lot selects 3-Unit Townhome Row
+    expect(options[2].estGrossRealisationAud).toBeGreaterThan(options[2].report.estimatedBuildCostAud);
   });
 });
 

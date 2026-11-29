@@ -61,6 +61,9 @@ export type FurnitureKind =
   | 'shower-hobless'
   | 'wc-ncc'
   | 'vanity'
+  | 'wardrobe'
+  | 'laundry-tub'
+  | 'alfresco-table'
   | 'car'
   | 'stair'
   | 'tree';

@@ -210,37 +210,40 @@ export function buildArchitecturalPreset(
         { id: `${uPrefix}-f-car`, level: 1, kind: 'car', x: r2(xHall + (ux + unitW - xHall) / 2), y: r2(yGar + 3.0), widthM: 2.0, depthM: 4.7, rotationDeg: 0 },
       );
 
-      // Level 2 (Upper Floor: Master Suite + 2 Beds + Ensuites + Privacy High-Sill Windows!)
+      // Level 2 (Upper Floor: Master Suite + 2 Beds + Ensuites + Privacy High-Sill Windows + ResCode B17 Outer Step-In!)
       const u2Rear = r2(uRear + 1.2);
       const u2Front = r2(uFront - 0.6);
+      const u2Left = u === 0 ? r2(ux + 0.75) : ux;
+      const u2Right = u === 2 ? r2(ux + unitW - 0.75) : r2(ux + unitW);
+      const u2W = r2(u2Right - u2Left);
       walls.push(
-        { id: `${uPrefix}-u-n`, level: 2, x1: ux, y1: u2Rear, x2: r2(ux + unitW), y2: u2Rear, thicknessMm: 220, heightMm: 2550, wallType: 'external-render' },
-        { id: `${uPrefix}-u-s`, level: 2, x1: ux, y1: u2Front, x2: r2(ux + unitW), y2: u2Front, thicknessMm: 220, heightMm: 2550, wallType: u === 1 ? 'external-timber' : 'external-render' },
+        { id: `${uPrefix}-u-n`, level: 2, x1: u2Left, y1: u2Rear, x2: u2Right, y2: u2Rear, thicknessMm: 220, heightMm: 2550, wallType: 'external-render' },
+        { id: `${uPrefix}-u-s`, level: 2, x1: u2Left, y1: u2Front, x2: u2Right, y2: u2Front, thicknessMm: 220, heightMm: 2550, wallType: u === 1 ? 'external-timber' : 'external-render' },
       );
       if (u === 0) {
-        walls.push({ id: `${uPrefix}-u-w`, level: 2, x1: ux, y1: u2Rear, x2: ux, y2: u2Front, thicknessMm: 220, heightMm: 2550, wallType: 'external-render' });
+        walls.push({ id: `${uPrefix}-u-w`, level: 2, x1: u2Left, y1: u2Rear, x2: u2Left, y2: u2Front, thicknessMm: 220, heightMm: 2550, wallType: 'external-render' });
       }
       walls.push({
         id: `${uPrefix}-u-e`,
         level: 2,
-        x1: r2(ux + unitW),
+        x1: u2Right,
         y1: u2Rear,
-        x2: r2(ux + unitW),
+        x2: u2Right,
         y2: u2Front,
         thicknessMm: u === 2 ? 220 : 190,
         heightMm: 2550,
         wallType: u === 2 ? 'external-render' : 'party-fire-frl60',
       });
       const yMid2 = r2((u2Rear + u2Front) / 2);
-      walls.push({ id: `${uPrefix}-u-int`, level: 2, x1: ux, y1: yMid2, x2: r2(ux + unitW), y2: yMid2, thicknessMm: 110, heightMm: 2550, wallType: 'internal-stud' });
+      walls.push({ id: `${uPrefix}-u-int`, level: 2, x1: u2Left, y1: yMid2, x2: u2Right, y2: yMid2, thicknessMm: 110, heightMm: 2550, wallType: 'internal-stud' });
 
       openings.push(
-        { id: `${uPrefix}-u-wf`, wallId: `${uPrefix}-u-s`, level: 2, kind: 'full-height-window', offsetRatio: 0.5, widthMm: 3400, heightMm: 1900, sillMm: 500, clearOpeningMm: 1700, openablePct: 55, swingDir: 1, tag: `W${u + 1}.2` },
-        { id: `${uPrefix}-u-wr`, wallId: `${uPrefix}-u-n`, level: 2, kind: 'high-sill-window', offsetRatio: 0.5, widthMm: 3200, heightMm: 750, sillMm: 1700, clearOpeningMm: 1600, openablePct: 55, swingDir: 1, tag: `W${u + 1}.3` },
+        { id: `${uPrefix}-u-wf`, wallId: `${uPrefix}-u-s`, level: 2, kind: 'full-height-window', offsetRatio: 0.5, widthMm: Math.min(3400, Math.round(u2W * 740)), heightMm: 1900, sillMm: 500, clearOpeningMm: 1600, openablePct: 55, swingDir: 1, tag: `W${u + 1}.2` },
+        { id: `${uPrefix}-u-wr`, wallId: `${uPrefix}-u-n`, level: 2, kind: 'high-sill-window', offsetRatio: 0.5, widthMm: Math.min(3200, Math.round(u2W * 700)), heightMm: 750, sillMm: 1700, clearOpeningMm: 1500, openablePct: 55, swingDir: 1, tag: `W${u + 1}.3` },
       );
       spaces.push(
-        { id: `${uPrefix}-sp-m`, level: 2, name: `U${u + 1} Master`, category: 'master', x: r2(ux + 0.25), y: r2(yMid2 + 0.2), widthM: r2(unitW - 0.5), depthM: r2(u2Front - yMid2 - 0.4), ceilingMm: 2550, floorFinish: 'carpet', unitIndex: u + 1 },
-        { id: `${uPrefix}-sp-b2`, level: 2, name: `U${u + 1} Bed 2 & Bath`, category: 'bedroom', x: r2(ux + 0.25), y: r2(u2Rear + 0.2), widthM: r2(unitW - 0.5), depthM: r2(yMid2 - u2Rear - 0.4), ceilingMm: 2550, floorFinish: 'carpet', unitIndex: u + 1 },
+        { id: `${uPrefix}-sp-m`, level: 2, name: `U${u + 1} Master`, category: 'master', x: r2(u2Left + 0.2), y: r2(yMid2 + 0.2), widthM: r2(u2W - 0.4), depthM: r2(u2Front - yMid2 - 0.4), ceilingMm: 2550, floorFinish: 'carpet', unitIndex: u + 1 },
+        { id: `${uPrefix}-sp-b2`, level: 2, name: `U${u + 1} Bed 2 & Bath`, category: 'bedroom', x: r2(u2Left + 0.2), y: r2(u2Rear + 0.2), widthM: r2(u2W - 0.4), depthM: r2(yMid2 - u2Rear - 0.4), ceilingMm: 2550, floorFinish: 'carpet', unitIndex: u + 1 },
       );
       furniture.push(
         { id: `${uPrefix}-f-bed1`, level: 2, kind: 'bed-king', x: r2(ux + unitW * 0.5), y: r2(u2Front - 2.1), widthM: 1.9, depthM: 2.1, rotationDeg: 0 },
@@ -488,96 +491,125 @@ export function buildArchitecturalPreset(
   const front = Math.max(4.2, minFront);
   const fpW = Math.max(8.5, lot.widthM - left - right);
 
-  // Target ~54% site coverage cleanly inside estate + state limits
-  const maxCov = Math.min(estate.rules.maxSiteCoveragePct, 58) - 2;
+  // Target ~53% site coverage cleanly inside estate + state limits
+  const maxCov = Math.min(estate.rules.maxSiteCoveragePct, 58) - 2.5;
   const maxFpArea = (lot.widthM * lot.depthM * maxCov) / 100;
   const maxDepthForCov = maxFpArea / fpW;
-  const fpD = r2(Math.max(13.5, Math.min(maxDepthForCov, lot.depthM - front - minRear)));
+  const fpD = r2(Math.max(14.5, Math.min(maxDepthForCov, lot.depthM - front - minRear)));
   const yFront = r2(lot.depthM - front);
   const yRear = r2(yFront - fpD);
 
-  // Articulated L-shaped front facade: Garage steps back 0.90m behind Front Master/Portico!
+  // Articulated front & rear silhouette:
+  // 1) Garage steps back >= 0.90m behind Master/Portico facade
+  // 2) Covered UMR Alfresco recessed into NE corner for northern winter sun
   const garStep = Math.max(0.9, estate.rules.garageSetbackBehindFacadeM);
-  const maxGar = Math.min(estate.rules.maxGarageWidthM, (lot.widthM * estate.rules.maxGarageFrontagePct) / 100 - 0.15);
-  const garW = r2(Math.max(3.5, Math.min(5.4, maxGar)));
+  const maxGar = Math.min(
+    estate.rules.maxGarageWidthM,
+    (lot.widthM * estate.rules.maxGarageFrontagePct) / 100 - 0.15,
+  );
+  const garW = r2(Math.max(3.5, Math.min(5.3, maxGar)));
   const xGarLeft = r2(left + fpW - garW);
   const yGarFront = r2(yFront - garStep);
   const yGarRear = r2(yGarFront - 6.0);
-  const xGallery = r2(xGarLeft - 1.25); // Generous 1,250mm NCC H8 entry gallery!
-  const yLivingSplit = r2(yRear + fpD * 0.44);
-  const yBedZone = r2(yRear + fpD * 0.26);
-  const xSpine = r2(left + fpW * 0.43);
+  const xGallery = r2(xGarLeft - 1.25); // 1,250mm straight-sightline NCC H8 entry gallery
+  const xSpine = r2(Math.min(xGallery - 0.3, left + fpW * 0.42));
 
-  // Outer perimeter walls (stepped architectural footprint with recessed garage & alfresco pocket!)
+  // Rear UMR Alfresco pocket (East living opens onto Merbau deck under main roof)
+  const yAlfrescoWall = r2(yRear + Math.max(2.6, fpD * 0.18));
+  const yLivingSplit = r2(yAlfrescoWall + (yGarRear - yAlfrescoWall) * 0.52);
+  const yWetSplit = r2(yLivingSplit + (yGarRear - yLivingSplit) * 0.5);
+  const yBed2Split = r2(yRear + (yLivingSplit - yRear) * 0.5);
+  const yMasterSplit = r2(yGarRear + (yFront - yGarRear) * 0.42);
+  const xEnsSplit = r2(left + (xGallery - left) * 0.52);
+
+  // Outer perimeter walls (stepped architectural footprint with recessed garage & NE alfresco pocket!)
   walls.push(
-    { id: 'ext-rear', level: 1, x1: left, y1: yRear, x2: r2(left + fpW), y2: yRear, thicknessMm: 240, heightMm: 2740, wallType: 'external-render' },
+    { id: 'ext-rear-w', level: 1, x1: left, y1: yRear, x2: xSpine, y2: yRear, thicknessMm: 240, heightMm: 2740, wallType: 'external-render' },
+    { id: 'ext-alfresco-w', level: 1, x1: xSpine, y1: yRear, x2: xSpine, y2: yAlfrescoWall, thicknessMm: 240, heightMm: 2740, wallType: 'external-timber' },
+    { id: 'ext-rear', level: 1, x1: xSpine, y1: yAlfrescoWall, x2: r2(left + fpW), y2: yAlfrescoWall, thicknessMm: 240, heightMm: 2740, wallType: 'external-render' },
     { id: 'ext-west', level: 1, x1: left, y1: yRear, x2: left, y2: yFront, thicknessMm: 240, heightMm: 2740, wallType: 'external-brick' },
     { id: 'ext-front-main', level: 1, x1: left, y1: yFront, x2: xGarLeft, y2: yFront, thicknessMm: 240, heightMm: 2740, wallType: 'external-brick' },
     { id: 'ext-gar-step', level: 1, x1: xGarLeft, y1: yGarFront, x2: xGarLeft, y2: yFront, thicknessMm: 240, heightMm: 2740, wallType: 'external-timber' },
     { id: 'ext-front-gar', level: 1, x1: xGarLeft, y1: yGarFront, x2: r2(left + fpW), y2: yGarFront, thicknessMm: 240, heightMm: 2740, wallType: 'external-brick' },
-    { id: 'ext-east', level: 1, x1: r2(left + fpW), y1: yRear, x2: r2(left + fpW), y2: yGarFront, thicknessMm: 240, heightMm: 2740, wallType: 'external-brick' },
+    { id: 'ext-east', level: 1, x1: r2(left + fpW), y1: yAlfrescoWall, x2: r2(left + fpW), y2: yGarFront, thicknessMm: 240, heightMm: 2740, wallType: 'external-brick' },
   );
 
   // Considered internal architectural walls:
-  // - Central acoustic spine separating Private Bedroom Wing (West) from Living/Kitchen/Alfresco (East)
-  // - Consolidated wet-area plumbing core (Ensuite + Main Bath back-to-back!)
-  // - Dedicated 1,250mm Entry Gallery straight through to the North Alfresco sightline!
+  // - Continuous West-wing wet plumbing core: Ensuite -> Main Bath/WC -> Laundry stacked along West boundary!
+  // - Master Suite buffered from living by WIR + Ensuite acoustic zone
+  // - Dedicated Butler's Pantry behind Kitchen + straight sightline from Entry Gallery to North Alfresco
   walls.push(
-    { id: 'int-spine-n', level: 1, x1: xSpine, y1: yRear, x2: xSpine, y2: yLivingSplit, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
-    { id: 'int-bed2-div', level: 1, x1: left, y1: yBedZone, x2: xSpine, y2: yBedZone, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
-    { id: 'int-wet-div', level: 1, x1: left, y1: yLivingSplit, x2: xSpine, y2: yLivingSplit, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+    { id: 'int-spine-n', level: 1, x1: xSpine, y1: yAlfrescoWall, x2: xSpine, y2: yGarRear, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+    { id: 'int-bed2-div', level: 1, x1: left, y1: yBed2Split, x2: xSpine, y2: yBed2Split, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+    { id: 'int-laundry-n', level: 1, x1: left, y1: yLivingSplit, x2: xSpine, y2: yLivingSplit, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+    { id: 'int-bath-n', level: 1, x1: left, y1: yWetSplit, x2: xSpine, y2: yWetSplit, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
     { id: 'int-master-div', level: 1, x1: left, y1: yGarRear, x2: xGallery, y2: yGarRear, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+    { id: 'int-ens-s', level: 1, x1: left, y1: yMasterSplit, x2: xGallery, y2: yMasterSplit, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+    { id: 'int-ens-e', level: 1, x1: xEnsSplit, y1: yGarRear, x2: xEnsSplit, y2: yMasterSplit, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
     { id: 'int-gallery-w', level: 1, x1: xGallery, y1: yGarRear, x2: xGallery, y2: yFront, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
     { id: 'int-gar-w', level: 1, x1: xGarLeft, y1: yGarRear, x2: xGarLeft, y2: yGarFront, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
     { id: 'int-gar-n', level: 1, x1: xGarLeft, y1: yGarRear, x2: r2(left + fpW), y2: yGarRear, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
-    { id: 'int-pantry', level: 1, x1: r2(left + fpW - 2.4), y1: r2(yGarRear - 2.2), x2: r2(left + fpW), y2: r2(yGarRear - 2.2), thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+    { id: 'int-pantry', level: 1, x1: r2(left + fpW - 2.3), y1: r2(yGarRear - 2.1), x2: r2(left + fpW), y2: r2(yGarRear - 2.1), thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
   );
 
   // Real cut architectural doors & windows (with tags for live Door & Window Schedules!)
   openings.push(
-    { id: 'op-entry', wallId: 'ext-front-main', level: 1, kind: 'entry-door', offsetRatio: 0.86, widthMm: 1020, heightMm: 2340, sillMm: 0, clearOpeningMm: 920, openablePct: 100, swingDir: 1, tag: 'D01' },
-    { id: 'op-master-w', wallId: 'ext-front-main', level: 1, kind: 'window', offsetRatio: 0.36, widthMm: 2400, heightMm: 1650, sillMm: 600, clearOpeningMm: 1200, openablePct: 50, swingDir: 1, tag: 'W01' },
+    { id: 'op-entry', wallId: 'ext-front-main', level: 1, kind: 'entry-door', offsetRatio: 0.87, widthMm: 1020, heightMm: 2340, sillMm: 0, clearOpeningMm: 920, openablePct: 100, swingDir: 1, tag: 'D01' },
+    { id: 'op-master-w', wallId: 'ext-front-main', level: 1, kind: 'window', offsetRatio: 0.36, widthMm: 2400, heightMm: 1750, sillMm: 550, clearOpeningMm: 1200, openablePct: 50, swingDir: 1, tag: 'W01' },
     { id: 'op-garage', wallId: 'ext-front-gar', level: 1, kind: 'garage-door', offsetRatio: 0.5, widthMm: Math.round((garW - 0.6) * 1000), heightMm: 2150, sillMm: 0, clearOpeningMm: Math.round((garW - 0.7) * 1000), openablePct: 100, swingDir: 1, tag: 'G01' },
-    { id: 'op-alfresco', wallId: 'ext-rear', level: 1, kind: 'alfresco-stacker', offsetRatio: 0.72, widthMm: 4200, heightMm: 2400, sillMm: 0, clearOpeningMm: 2100, openablePct: 50, swingDir: 1, tag: 'W02' },
-    { id: 'op-bed3-w', wallId: 'ext-rear', level: 1, kind: 'window', offsetRatio: 0.22, widthMm: 1800, heightMm: 1500, sillMm: 750, clearOpeningMm: 900, openablePct: 50, swingDir: 1, tag: 'W03' },
-    { id: 'op-liv-east', wallId: 'ext-east', level: 1, kind: 'full-height-window', offsetRatio: 0.28, widthMm: 2400, heightMm: 2100, sillMm: 300, clearOpeningMm: 1200, openablePct: 50, swingDir: 1, tag: 'W04' },
-    { id: 'op-bed2-west', wallId: 'ext-west', level: 1, kind: 'window', offsetRatio: 0.36, widthMm: 1600, heightMm: 1400, sillMm: 850, clearOpeningMm: 800, openablePct: 50, swingDir: 1, tag: 'W05' },
-    { id: 'op-d-master', wallId: 'int-gallery-w', level: 1, kind: 'internal-door', offsetRatio: 0.32, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: -1, tag: 'D02' },
-    { id: 'op-d-gar', wallId: 'int-gar-w', level: 1, kind: 'internal-door', offsetRatio: 0.38, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: 1, tag: 'D03' },
-    { id: 'op-d-bath', wallId: 'int-spine-n', level: 1, kind: 'cavity-slider', offsetRatio: 0.78, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: 1, tag: 'D04' },
-    { id: 'op-d-bed2', wallId: 'int-spine-n', level: 1, kind: 'internal-door', offsetRatio: 0.35, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: -1, tag: 'D05' },
+    { id: 'op-alfresco', wallId: 'ext-rear', level: 1, kind: 'alfresco-stacker', offsetRatio: 0.5, widthMm: 4200, heightMm: 2400, sillMm: 0, clearOpeningMm: 2100, openablePct: 55, swingDir: 1, tag: 'W02' },
+    { id: 'op-bed3-w', wallId: 'ext-rear-w', level: 1, kind: 'window', offsetRatio: 0.5, widthMm: 1800, heightMm: 1500, sillMm: 750, clearOpeningMm: 900, openablePct: 50, swingDir: 1, tag: 'W03' },
+    { id: 'op-liv-east', wallId: 'ext-east', level: 1, kind: 'full-height-window', offsetRatio: 0.28, widthMm: 2600, heightMm: 2100, sillMm: 300, clearOpeningMm: 1300, openablePct: 50, swingDir: 1, tag: 'W04' },
+    { id: 'op-bed2-west', wallId: 'ext-west', level: 1, kind: 'window', offsetRatio: 0.3, widthMm: 1800, heightMm: 1450, sillMm: 850, clearOpeningMm: 900, openablePct: 50, swingDir: 1, tag: 'W05' },
+    { id: 'op-wet-west', wallId: 'ext-west', level: 1, kind: 'window', offsetRatio: 0.56, widthMm: 1400, heightMm: 1100, sillMm: 1150, clearOpeningMm: 700, openablePct: 50, swingDir: 1, tag: 'W06' },
+    { id: 'op-d-master', wallId: 'int-gallery-w', level: 1, kind: 'internal-door', offsetRatio: 0.68, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: -1, tag: 'D02' },
+    { id: 'op-d-gar', wallId: 'int-gar-w', level: 1, kind: 'internal-door', offsetRatio: 0.36, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: 1, tag: 'D03' },
+    { id: 'op-d-bath', wallId: 'int-spine-n', level: 1, kind: 'cavity-slider', offsetRatio: 0.82, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: 1, tag: 'D04' },
+    { id: 'op-d-laundry', wallId: 'int-spine-n', level: 1, kind: 'cavity-slider', offsetRatio: 0.56, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: 1, tag: 'D05' },
+    { id: 'op-d-bed2', wallId: 'int-spine-n', level: 1, kind: 'internal-door', offsetRatio: 0.24, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: -1, tag: 'D06' },
   );
 
-  // Considered architectural space tags
+  // Real Australian architectural proportions (NO oversized 26m² bathrooms!)
   spaces.push(
-    { id: 'sp-master', level: 1, name: 'Master Suite', category: 'master', x: r2(left + 0.25), y: r2(yGarRear + 0.2), widthM: r2(xGallery - left - 0.4), depthM: r2(yFront - yGarRear - 0.4), ceilingMm: 2740, floorFinish: 'carpet' },
-    { id: 'sp-gallery', level: 1, name: 'Entry Gallery', category: 'corridor', x: r2(xGallery + 0.1), y: r2(yGarRear + 0.1), widthM: r2(xGarLeft - xGallery - 0.2), depthM: r2(yFront - yGarRear - 0.2), ceilingMm: 2740, floorFinish: 'oak' },
-    { id: 'sp-garage', level: 1, name: 'Double Garage', category: 'garage', x: r2(xGarLeft + 0.15), y: r2(yGarRear + 0.15), widthM: r2(garW - 0.35), depthM: 5.7, ceilingMm: 2740, floorFinish: 'concrete' },
-    { id: 'sp-wet', level: 1, name: 'Main Bath & WC', category: 'bathroom', x: r2(left + 0.25), y: r2(yLivingSplit + 0.2), widthM: r2(xSpine - left - 0.4), depthM: r2(yGarRear - yLivingSplit - 0.4), ceilingMm: 2440, floorFinish: 'tile' },
-    { id: 'sp-bed2', level: 1, name: 'Bedroom 2', category: 'bedroom', x: r2(left + 0.25), y: r2(yBedZone + 0.2), widthM: r2(xSpine - left - 0.4), depthM: r2(yLivingSplit - yBedZone - 0.4), ceilingMm: 2740, floorFinish: 'carpet' },
-    { id: 'sp-bed3', level: 1, name: 'Bedroom 3 / Study', category: 'bedroom', x: r2(left + 0.25), y: r2(yRear + 0.25), widthM: r2(xSpine - left - 0.4), depthM: r2(yBedZone - yRear - 0.4), ceilingMm: 2740, floorFinish: 'carpet' },
-    { id: 'sp-living', level: 1, name: 'North Living & Dining', category: 'living', x: r2(xSpine + 0.2), y: r2(yRear + 0.25), widthM: r2(left + fpW - xSpine - 0.4), depthM: r2(yLivingSplit - yRear - 0.2), ceilingMm: 2740, floorFinish: 'oak' },
-    { id: 'sp-kitchen', level: 1, name: 'Kitchen & Butler’s', category: 'kitchen', x: r2(xSpine + 0.2), y: r2(yLivingSplit + 0.2), widthM: r2(left + fpW - xSpine - 0.4), depthM: r2(yGarRear - yLivingSplit - 0.4), ceilingMm: 2740, floorFinish: 'oak' },
+    { id: 'sp-master', level: 1, name: 'Master Suite', category: 'master', x: r2(left + 0.22), y: r2(yMasterSplit + 0.12), widthM: r2(xGallery - left - 0.34), depthM: r2(yFront - yMasterSplit - 0.34), ceilingMm: 2740, floorFinish: 'carpet' },
+    { id: 'sp-ensuite', level: 1, name: 'Ensuite', category: 'bathroom', x: r2(left + 0.22), y: r2(yGarRear + 0.12), widthM: r2(xEnsSplit - left - 0.3), depthM: r2(yMasterSplit - yGarRear - 0.22), ceilingMm: 2440, floorFinish: 'tile' },
+    { id: 'sp-wir', level: 1, name: 'WIR', category: 'study', x: r2(xEnsSplit + 0.08), y: r2(yGarRear + 0.12), widthM: r2(xGallery - xEnsSplit - 0.18), depthM: r2(yMasterSplit - yGarRear - 0.22), ceilingMm: 2440, floorFinish: 'carpet' },
+    { id: 'sp-gallery', level: 1, name: 'Entry Gallery', category: 'corridor', x: r2(xGallery + 0.08), y: r2(yGarRear + 0.1), widthM: r2(xGarLeft - xGallery - 0.16), depthM: r2(yFront - yGarRear - 0.22), ceilingMm: 2740, floorFinish: 'oak' },
+    { id: 'sp-garage', level: 1, name: 'Double Garage', category: 'garage', x: r2(xGarLeft + 0.14), y: r2(yGarRear + 0.14), widthM: r2(garW - 0.34), depthM: 5.7, ceilingMm: 2740, floorFinish: 'concrete' },
+    { id: 'sp-wet', level: 1, name: 'Bath & WC', category: 'bathroom', x: r2(left + 0.22), y: r2(yWetSplit + 0.1), widthM: r2(xSpine - left - 0.32), depthM: r2(yGarRear - yWetSplit - 0.2), ceilingMm: 2440, floorFinish: 'tile' },
+    { id: 'sp-laundry', level: 1, name: 'Laundry', category: 'laundry', x: r2(left + 0.22), y: r2(yLivingSplit + 0.1), widthM: r2(xSpine - left - 0.32), depthM: r2(yWetSplit - yLivingSplit - 0.2), ceilingMm: 2440, floorFinish: 'tile' },
+    { id: 'sp-bed2', level: 1, name: 'Bedroom 2', category: 'bedroom', x: r2(left + 0.22), y: r2(yBed2Split + 0.12), widthM: r2(xSpine - left - 0.32), depthM: r2(yLivingSplit - yBed2Split - 0.22), ceilingMm: 2740, floorFinish: 'carpet' },
+    { id: 'sp-bed3', level: 1, name: 'Bedroom 3', category: 'bedroom', x: r2(left + 0.22), y: r2(yRear + 0.22), widthM: r2(xSpine - left - 0.32), depthM: r2(yBed2Split - yRear - 0.32), ceilingMm: 2740, floorFinish: 'carpet' },
+    { id: 'sp-alfresco', level: 1, name: 'UMR Alfresco', category: 'alfresco', x: r2(xSpine + 0.14), y: r2(yRear + 0.1), widthM: r2(left + fpW - xSpine - 0.28), depthM: r2(yAlfrescoWall - yRear - 0.18), ceilingMm: 2740, floorFinish: 'deck' },
+    { id: 'sp-living', level: 1, name: 'North Living & Dining', category: 'living', x: r2(xSpine + 0.14), y: r2(yAlfrescoWall + 0.18), widthM: r2(left + fpW - xSpine - 0.36), depthM: r2(yLivingSplit - yAlfrescoWall - 0.2), ceilingMm: 2740, floorFinish: 'oak' },
+    { id: 'sp-kitchen', level: 1, name: 'Kitchen & Butler’s', category: 'kitchen', x: r2(xSpine + 0.14), y: r2(yLivingSplit + 0.14), widthM: r2(left + fpW - xSpine - 0.36), depthM: r2(yGarRear - yLivingSplit - 0.28), ceilingMm: 2740, floorFinish: 'oak' },
   );
 
-  // Considered architectural furniture, kitchen joinery & NCC wet-area clearances
+  // Considered architectural furniture, BIR/WIR joinery, kitchen bench, UMR alfresco & NCC wet-area clearances
+  const eastW = left + fpW - xSpine;
   furniture.push(
-    { id: 'f-m-bed', level: 1, kind: 'bed-king', x: r2(left + (xGallery - left) * 0.48), y: r2(yFront - 2.6), widthM: 1.9, depthM: 2.1, rotationDeg: 0 },
-    { id: 'f-b2-bed', level: 1, kind: 'bed-queen', x: r2(left + 1.8), y: r2(yBedZone + 1.5), widthM: 1.6, depthM: 2.0, rotationDeg: 90 },
-    { id: 'f-b3-bed', level: 1, kind: 'bed-queen', x: r2(left + 1.8), y: r2(yRear + 1.8), widthM: 1.6, depthM: 2.0, rotationDeg: 90 },
-    { id: 'f-island', level: 1, kind: 'kitchen-island', x: r2(xSpine + (left + fpW - xSpine) * 0.44), y: r2(yGarRear - 2.1), widthM: 3.0, depthM: 1.0, rotationDeg: 0 },
-    { id: 'f-dining', level: 1, kind: 'dining', x: r2(xSpine + (left + fpW - xSpine) * 0.36), y: r2(yRear + 4.4), widthM: 2.2, depthM: 1.05, rotationDeg: 0 },
-    { id: 'f-sofa', level: 1, kind: 'sofa', x: r2(xSpine + (left + fpW - xSpine) * 0.54), y: r2(yRear + 2.0), widthM: 2.9, depthM: 1.0, rotationDeg: 0 },
-    { id: 'f-bath', level: 1, kind: 'bath', x: r2(left + 1.15), y: r2(yLivingSplit + 0.9), widthM: 1.7, depthM: 0.8, rotationDeg: 0 },
-    { id: 'f-shower', level: 1, kind: 'shower-hobless', x: r2(left + 3.1), y: r2(yLivingSplit + 0.95), widthM: 1.0, depthM: 1.2, rotationDeg: 0 },
-    { id: 'f-wc', level: 1, kind: 'wc-ncc', x: r2(left + 1.2), y: r2(yGarRear - 1.05), widthM: 1.2, depthM: 1.6, rotationDeg: 0 },
-    { id: 'f-vanity', level: 1, kind: 'vanity', x: r2(left + 2.9), y: r2(yGarRear - 0.65), widthM: 1.5, depthM: 0.55, rotationDeg: 0 },
+    { id: 'f-m-bed', level: 1, kind: 'bed-king', x: r2(left + (xGallery - left) * 0.48), y: r2(yFront - 1.85), widthM: 1.9, depthM: 2.1, rotationDeg: 180 },
+    { id: 'f-wir-join', level: 1, kind: 'wardrobe', x: r2(xEnsSplit + (xGallery - xEnsSplit) * 0.5), y: r2(yGarRear + 0.5), widthM: r2(Math.max(1.2, xGallery - xEnsSplit - 0.5)), depthM: 0.6, rotationDeg: 0 },
+    { id: 'f-ens-shw', level: 1, kind: 'shower-hobless', x: r2(left + 0.9), y: r2(yGarRear + 0.85), widthM: 0.95, depthM: 1.15, rotationDeg: 0 },
+    { id: 'f-ens-van', level: 1, kind: 'vanity', x: r2(left + 2.0), y: r2(yMasterSplit - 0.45), widthM: 1.35, depthM: 0.5, rotationDeg: 0 },
+    { id: 'f-b2-bed', level: 1, kind: 'bed-queen', x: r2(left + 1.55), y: r2(yBed2Split + (yLivingSplit - yBed2Split) * 0.52), widthM: 1.6, depthM: 2.0, rotationDeg: 90 },
+    { id: 'f-b2-bir', level: 1, kind: 'wardrobe', x: r2(left + (xSpine - left) * 0.58), y: r2(yLivingSplit - 0.45), widthM: 1.9, depthM: 0.6, rotationDeg: 0 },
+    { id: 'f-b3-bed', level: 1, kind: 'bed-queen', x: r2(left + 1.55), y: r2(yRear + (yBed2Split - yRear) * 0.52), widthM: 1.6, depthM: 2.0, rotationDeg: 90 },
+    { id: 'f-b3-bir', level: 1, kind: 'wardrobe', x: r2(left + (xSpine - left) * 0.58), y: r2(yBed2Split - 0.45), widthM: 1.9, depthM: 0.6, rotationDeg: 0 },
+    { id: 'f-laundry', level: 1, kind: 'laundry-tub', x: r2(left + 1.6), y: r2(yLivingSplit + 0.52), widthM: 2.2, depthM: 0.62, rotationDeg: 0 },
+    { id: 'f-bath', level: 1, kind: 'bath', x: r2(left + 1.15), y: r2(yWetSplit + 0.65), widthM: 1.65, depthM: 0.78, rotationDeg: 0 },
+    { id: 'f-wc', level: 1, kind: 'wc-ncc', x: r2(xSpine - 0.9), y: r2(yGarRear - 0.95), widthM: 1.2, depthM: 1.55, rotationDeg: 0 },
+    { id: 'f-vanity', level: 1, kind: 'vanity', x: r2(left + 1.25), y: r2(yGarRear - 0.45), widthM: 1.4, depthM: 0.52, rotationDeg: 0 },
+    { id: 'f-island', level: 1, kind: 'kitchen-island', x: r2(xSpine + eastW * 0.44), y: r2(yGarRear - 2.0), widthM: Math.min(3.1, r2(eastW * 0.52)), depthM: 1.0, rotationDeg: 0 },
+    { id: 'f-dining', level: 1, kind: 'dining', x: r2(xSpine + eastW * 0.34), y: r2(yLivingSplit - 1.15), widthM: 2.2, depthM: 1.05, rotationDeg: 0 },
+    { id: 'f-sofa', level: 1, kind: 'sofa', x: r2(xSpine + eastW * 0.62), y: r2(yAlfrescoWall + 1.55), widthM: 2.8, depthM: 1.0, rotationDeg: 0 },
+    { id: 'f-alfresco', level: 1, kind: 'alfresco-table', x: r2(xSpine + eastW * 0.52), y: r2(yRear + (yAlfrescoWall - yRear) * 0.5), widthM: 2.4, depthM: 1.1, rotationDeg: 0 },
     { id: 'f-car1', level: 1, kind: 'car', x: r2(xGarLeft + garW * 0.28), y: r2(yGarRear + 3.0), widthM: 1.95, depthM: 4.7, rotationDeg: 0 },
     ...(garW >= 4.8
       ? [{ id: 'f-car2', level: 1 as const, kind: 'car' as const, x: r2(xGarLeft + garW * 0.72), y: r2(yGarRear + 3.0), widthM: 1.95, depthM: 4.7, rotationDeg: 0 }]
       : []),
-    { id: 'f-tree1', level: 1, kind: 'tree', x: r2(left + 1.8), y: 2.2, widthM: 2.8, depthM: 2.8, rotationDeg: 0 },
-    { id: 'f-tree2', level: 1, kind: 'tree', x: r2(lot.widthM - right - 1.8), y: 2.5, widthM: 2.4, depthM: 2.4, rotationDeg: 0 },
+    { id: 'f-tree1', level: 1, kind: 'tree', x: r2(left + 1.7), y: 2.2, widthM: 2.9, depthM: 2.9, rotationDeg: 0 },
+    { id: 'f-tree2', level: 1, kind: 'tree', x: r2(lot.widthM - right - 1.9), y: 2.5, widthM: 2.5, depthM: 2.5, rotationDeg: 0 },
   );
 
   return {
@@ -588,7 +620,7 @@ export function buildArchitecturalPreset(
     openings,
     spaces,
     furniture,
-    sectionCut: { yM: r2(yRear + fpD * 0.42), facing: 'rear', label: 'A' },
+    sectionCut: { yM: r2(yLivingSplit - 1.0), facing: 'rear', label: 'A' },
     roofType: 'hip',
     roofPitchDeg: Math.max(22, estate.rules.minRoofPitchDeg),
     roofColour,

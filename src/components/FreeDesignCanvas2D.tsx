@@ -8,12 +8,14 @@ import {
   MousePointer2,
   PenTool,
   Ruler,
+  Scan,
   Scissors,
   Trash2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { openingWorldCoords, wallLengthM } from '../engines/cad/geometryQueries';
+import { syncSpacesFromDrawnWalls } from '../engines/cad/spatialBimEngine';
 import type {
   ArchitecturalScene,
   CadLayerVisibility,
@@ -57,10 +59,13 @@ const FURNITURE_DEFAULTS: Record<FurnitureKind, { w: number; d: number; label: s
   'bed-queen': { w: 1.6, d: 2.0, label: 'Queen Bed' },
   sofa: { w: 2.6, d: 0.95, label: 'Lounge Sofa' },
   dining: { w: 2.1, d: 1.0, label: 'Dining Table' },
+  'alfresco-table': { w: 2.4, d: 1.1, label: 'Alfresco Outdoor Table' },
   bath: { w: 1.7, d: 0.8, label: 'Freestanding Bath' },
   'shower-hobless': { w: 1.0, d: 1.2, label: 'Hobless Shower (NCC)' },
   'wc-ncc': { w: 1.2, d: 1.6, label: 'NCC WC + 1200 Clear' },
   vanity: { w: 1.5, d: 0.55, label: 'Double Vanity' },
+  wardrobe: { w: 1.9, d: 0.6, label: 'BIR / WIR Joinery' },
+  'laundry-tub': { w: 2.1, d: 0.62, label: 'Laundry Bench & Tub' },
   stair: { w: 1.1, d: 3.4, label: 'Timber Stair' },
   car: { w: 1.95, d: 4.7, label: 'Car (B85)' },
   tree: { w: 2.6, d: 2.6, label: 'Canopy Tree' },
@@ -243,6 +248,12 @@ export function FreeDesignCanvas2D({
   };
 
   const handleSvgPointerUp = () => {
+    if (dragState?.type === 'wall-end') {
+      onUpdateScene((prev) => ({
+        ...prev,
+        spaces: syncSpacesFromDrawnWalls(prev.walls, prev.spaces, activeLevel),
+      }));
+    }
     if (dragState) setDragState(null);
   };
 
@@ -492,6 +503,36 @@ export function FreeDesignCanvas2D({
             <line x1={fw / 2} y1={-fd / 2} x2={-fw / 2} y2={fd / 2} stroke={strokeCol} strokeWidth={0.6} strokeDasharray="2 2" />
             <circle cx={0} cy={0} r={2} fill={strokeCol} />
           </g>
+        ) : f.kind === 'wardrobe' ? (
+          <g>
+            <rect x={-fw / 2} y={-fd / 2} width={fw} height={fd} fill={paperSurface} stroke={strokeCol} strokeWidth={1} />
+            <line x1={-fw / 2} y1={0} x2={fw / 2} y2={0} stroke={strokeCol} strokeWidth={0.75} strokeDasharray="3 2" />
+            <line x1={-fw / 2} y1={-fd / 2} x2={fw / 2} y2={fd / 2} stroke={strokeCol} strokeWidth={0.55} opacity={0.65} />
+            <line x1={fw / 2} y1={-fd / 2} x2={-fw / 2} y2={fd / 2} stroke={strokeCol} strokeWidth={0.55} opacity={0.65} />
+          </g>
+        ) : f.kind === 'laundry-tub' ? (
+          <g>
+            <rect x={-fw / 2} y={-fd / 2} width={fw} height={fd} fill={paperSurface} stroke={strokeCol} strokeWidth={1} />
+            <rect x={-fw * 0.42} y={-fd * 0.34} width={fw * 0.28} height={fd * 0.68} rx={1.5} fill="none" stroke={strokeCol} strokeWidth={0.8} />
+            <circle cx={fw * 0.14} cy={0} r={Math.min(fw * 0.14, fd * 0.34)} fill="none" stroke={strokeCol} strokeWidth={0.8} />
+            <text x={fw * 0.14} y={2} textAnchor="middle" fill={strokeCol} fontSize={4.8} fontFamily="monospace">WM</text>
+          </g>
+        ) : f.kind === 'vanity' ? (
+          <g>
+            <rect x={-fw / 2} y={-fd / 2} width={fw} height={fd} fill={paperSurface} stroke={strokeCol} strokeWidth={1} />
+            <ellipse cx={-fw * 0.24} cy={0} rx={fw * 0.16} ry={fd * 0.32} fill="none" stroke={strokeCol} strokeWidth={0.8} />
+            <ellipse cx={fw * 0.24} cy={0} rx={fw * 0.16} ry={fd * 0.32} fill="none" stroke={strokeCol} strokeWidth={0.8} />
+          </g>
+        ) : f.kind === 'alfresco-table' || f.kind === 'dining' ? (
+          <g>
+            <rect x={-fw / 2} y={-fd / 2} width={fw} height={fd} rx={2} fill={paperSurface} stroke={strokeCol} strokeWidth={1.1} />
+            {[-0.32, 0, 0.32].map((r) => (
+              <g key={r}>
+                <rect x={fw * r - 3.5} y={-fd / 2 - 4} width={7} height={3.5} rx={1} fill="none" stroke={strokeCol} strokeWidth={0.7} />
+                <rect x={fw * r - 3.5} y={fd / 2 + 0.5} width={7} height={3.5} rx={1} fill="none" stroke={strokeCol} strokeWidth={0.7} />
+              </g>
+            ))}
+          </g>
         ) : f.kind === 'car' ? (
           <g opacity={0.65}>
             <rect x={-fw / 2} y={-fd / 2} width={fw} height={fd} rx={6} fill="none" stroke={strokeCol} strokeWidth={1.1} strokeDasharray="4 2" />
@@ -552,7 +593,22 @@ export function FreeDesignCanvas2D({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            title="Auto-detect closed room polygons and live areas from drawn walls"
+            onClick={() =>
+              onUpdateScene((prev) => ({
+                ...prev,
+                spaces: syncSpacesFromDrawnWalls(prev.walls, prev.spaces, activeLevel),
+              }))
+            }
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--studio-border)] hover:bg-[var(--studio-surface-2)] text-[11px] font-mono text-[var(--studio-ink)] cursor-pointer"
+          >
+            <Scan className="w-3 h-3 text-[var(--studio-accent)]" />
+            Rooms
+          </button>
+
           <button
             type="button"
             onClick={() => setOrthoSnap((o) => !o)}
@@ -887,6 +943,19 @@ export function FreeDesignCanvas2D({
           role="img"
           aria-label={`Interactive 2D architectural plan on ${lot.widthM}m by ${lot.depthM}m lot`}
         >
+          <defs>
+            {/* 1:100 Architectural Wet-Area Ceramic Tile Grid */}
+            <pattern id="cad-tile-grid" width="7" height="7" patternUnits="userSpaceOnUse">
+              <rect width="7" height="7" fill={isPaper ? 'rgba(148, 163, 184, 0.13)' : 'rgba(148, 163, 184, 0.08)'} />
+              <path d="M 7 0 L 0 0 0 7" fill="none" stroke={inkMuted} strokeWidth="0.32" opacity="0.45" />
+            </pattern>
+            {/* 1:100 Architectural Merbau Timber Deck Plank Hatch */}
+            <pattern id="cad-deck-planks" width="12" height="4.5" patternUnits="userSpaceOnUse">
+              <rect width="12" height="4.5" fill={isPaper ? 'rgba(180, 120, 72, 0.15)' : 'rgba(180, 120, 72, 0.11)'} />
+              <line x1="0" y1="0" x2="12" y2="0" stroke={isPaper ? '#8c5330' : '#c08457'} strokeWidth="0.45" opacity="0.55" />
+            </pattern>
+          </defs>
+
           {/* Title Site Lot Polygon */}
           <rect
             x={lotX}
@@ -969,7 +1038,7 @@ export function FreeDesignCanvas2D({
             />
           )}
 
-          {/* Floor Finish Subtle Tints & Room Labels */}
+          {/* Floor Finish Architectural Hatches & Subtle Tints */}
           {levelSpaces.map((sp) => (
             <g key={sp.id}>
               <rect
@@ -978,19 +1047,19 @@ export function FreeDesignCanvas2D({
                 width={sp.widthM * scale}
                 height={sp.depthM * scale}
                 fill={
-                  sp.floorFinish === 'oak'
-                    ? isPaper
-                      ? 'rgba(194, 155, 108, 0.14)'
-                      : 'rgba(194, 155, 108, 0.08)'
+                  sp.floorFinish === 'deck'
+                    ? 'url(#cad-deck-planks)'
                     : sp.floorFinish === 'tile'
-                      ? isPaper
-                        ? 'rgba(148, 163, 184, 0.14)'
-                        : 'rgba(148, 163, 184, 0.09)'
-                      : sp.floorFinish === 'concrete'
+                      ? 'url(#cad-tile-grid)'
+                      : sp.floorFinish === 'oak'
                         ? isPaper
-                          ? 'rgba(120, 113, 108, 0.11)'
-                          : 'rgba(120, 113, 108, 0.12)'
-                        : 'transparent'
+                          ? 'rgba(194, 155, 108, 0.13)'
+                          : 'rgba(194, 155, 108, 0.08)'
+                        : sp.floorFinish === 'concrete'
+                          ? isPaper
+                            ? 'rgba(120, 113, 108, 0.11)'
+                            : 'rgba(120, 113, 108, 0.12)'
+                          : 'transparent'
                 }
               />
             </g>
@@ -1234,57 +1303,66 @@ export function FreeDesignCanvas2D({
               );
             }
 
-            // Smart concise architectural labels guaranteed to fit inside boxW
+            // Smart concise architectural labels guaranteed to fit inside boxW & boxH
             const shortMap: Record<string, string> = {
               'Master Suite': 'Master',
               'Double Garage': 'Garage',
               'Main Bath & WC': 'Bath & WC',
+              'Bath & WC': 'Bath',
               'Kitchen & Butler’s': 'Kitchen',
               'North Living & Dining': 'Living',
               'Bedroom 3 / Study': 'Bed 3',
+              'Bedroom 3': 'Bed 3',
               'Bedroom 2': 'Bed 2',
               'Living / Dining / Kitchen': 'Living',
               'Guest Bath & Laundry': 'Bath / Ldy',
+              'UMR Alfresco': 'Alfresco',
+              Ensuite: 'Ens',
+              Laundry: 'Ldy',
             };
-            const maxChars = Math.max(5, Math.floor((boxW - 8) / 5.1));
-            let label = boxW < 92 && shortMap[sp.name] ? shortMap[sp.name] : sp.name;
+            const maxChars = Math.max(3, Math.floor((boxW - 6) / 4.8));
+            let label = (boxW < 92 || boxH < 34) && shortMap[sp.name] ? shortMap[sp.name] : sp.name;
             if (label.length > maxChars) {
               label = label.slice(0, maxChars).trim();
             }
-            const fontSize = boxW < 64 ? 7.2 : boxW < 92 ? 8 : 8.8;
-            const pillW = Math.min(boxW - 4, Math.max(label.length * (fontSize * 0.62) + 8, 34));
+            const compactRow = boxH < 28;
+            const fontSize = compactRow ? 6.6 : boxW < 64 ? 7.0 : boxW < 92 ? 7.8 : 8.6;
+            const pillW = Math.min(boxW - 3, Math.max(label.length * (fontSize * 0.62) + 8, 28));
+            const pillH = compactRow ? 13 : 20;
 
             return (
               <g key={`lbl-${sp.id}`} className="pointer-events-none">
                 <rect
                   x={cx - pillW / 2}
-                  y={cy - 10}
+                  y={cy - pillH / 2}
                   width={pillW}
-                  height={21}
+                  height={pillH}
                   rx={3}
                   fill={paperSurface}
-                  fillOpacity={0.86}
+                  fillOpacity={0.88}
                 />
                 <text
                   x={cx}
-                  y={cy - 1.5}
+                  y={compactRow ? cy + 2.2 : cy - 1.5}
                   textAnchor="middle"
                   fill={inkPrimary}
                   fontSize={fontSize}
                   fontWeight={600}
                 >
-                  {label}
+                  {compactRow ? `${label} ${areaTxt}` : label}
                 </text>
-                <text
-                  x={cx}
-                  y={cy + 8}
-                  textAnchor="middle"
-                  fill={inkMuted}
-                  fontSize={7}
-                  fontFamily="monospace"
-                >
-                  {areaTxt}
-                </text>
+                {!compactRow && (
+                  <text
+                    x={cx}
+                    y={cy + 7.5}
+                    textAnchor="middle"
+                    fill={inkMuted}
+                    fontSize={6.8}
+                    fontFamily="monospace"
+                  >
+                    {areaTxt}
+                  </text>
+                )}
               </g>
             );
           })}

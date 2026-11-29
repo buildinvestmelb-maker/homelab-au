@@ -304,14 +304,70 @@ export function exportCompliancePdfPack(
     headStyles: { fillColor: [30, 41, 59] },
   });
 
-  // Room Schedule & Disclaimer
+  // Page 2: Scaled Vector Architectural Plan Schematic + Room Schedule & Disclaimer
   doc.addPage();
-  doc.setFontSize(12);
+  doc.setFillColor(245, 244, 239);
+  doc.rect(0, 0, 210, 18, 'F');
+  doc.setFontSize(11);
+  doc.setTextColor(24, 24, 27);
+  doc.text(`Architectural Plan & Metric Room Schedule — ${projectName}`, 14, 11.5);
+
+  // Draw Scaled Vector Site & Floor Plan Box (top right / top band)
+  const boxX = 14;
+  const boxY = 23;
+  const boxW = 182;
+  const boxH = 66;
+  doc.setDrawColor(214, 211, 203);
+  doc.setFillColor(255, 255, 255);
+  doc.rect(boxX, boxY, boxW, boxH, 'FD');
+
+  const pScale = Math.min((boxW - 24) / Math.max(8, lot.widthM), (boxH - 16) / Math.max(12, lot.depthM));
+  const lPxW = lot.widthM * pScale;
+  const lPxH = lot.depthM * pScale;
+  const lOx = boxX + (boxW - lPxW) / 2;
+  const lOy = boxY + (boxH - lPxH) / 2;
+
+  // Lot Title Polygon
+  doc.setDrawColor(24, 24, 27);
+  doc.setLineWidth(0.5);
+  doc.rect(lOx, lOy, lPxW, lPxH, 'S');
+
+  // Setback Envelope Dashed-style Box
+  doc.setDrawColor(194, 81, 45);
+  doc.setLineWidth(0.3);
+  doc.rect(
+    lOx + report.governingSideSetbackM * pScale,
+    lOy + report.governingRearSetbackM * pScale,
+    Math.max(4, (lot.widthM - report.governingSideSetbackM * 2) * pScale),
+    Math.max(4, (lot.depthM - report.governingFrontSetbackM - report.governingRearSetbackM) * pScale),
+    'S',
+  );
+
+  // Drawn Rooms on Ground Floor
+  doc.setDrawColor(39, 39, 42);
+  doc.setLineWidth(0.35);
+  for (const r of design.rooms.filter((rm) => rm.level === 1)) {
+    const rx = lOx + (design.sideLeftSetbackM + r.xM) * pScale;
+    const ry = lOy + (design.rearSetbackM + r.yM) * pScale;
+    const rw = Math.max(2, r.widthM * pScale);
+    const rd = Math.max(2, r.depthM * pScale);
+    doc.setFillColor(r.category === 'garage' ? 236 : r.category === 'alfresco' ? 245 : 249, 247, 242);
+    doc.rect(rx, ry, rw, rd, 'FD');
+  }
+  doc.setFontSize(7.5);
+  doc.setTextColor(87, 83, 78);
+  doc.text(
+    `LOT ${lot.widthM.toFixed(1)}m × ${lot.depthM.toFixed(1)}m (${report.lotAreaSqm} m²) · STREET FRONTAGE BOTTOM · NORTH TOP`,
+    boxX + 4,
+    boxY + boxH - 2.5,
+  );
+
+  doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
-  doc.text('Metric Room Area Schedule', 14, 18);
+  doc.text('Metric Room Area Schedule', 14, boxY + boxH + 8);
 
   autoTable(doc, {
-    startY: 22,
+    startY: boxY + boxH + 11,
     head: [['Room', 'Level', 'Dimensions', 'Floor Area', 'Ceiling Height']],
     body: design.rooms.map((r) => [
       r.name,
@@ -321,18 +377,18 @@ export function exportCompliancePdfPack(
       `${r.ceilingMm} mm`,
     ]),
     theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 2.3 },
-    headStyles: { fillColor: [19, 25, 38] },
+    styles: { fontSize: 8, cellPadding: 1.9 },
+    headStyles: { fillColor: [24, 24, 27] },
   });
 
-  const afterRoomsY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 140;
+  const afterRoomsY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 195;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(14, afterRoomsY + 10, 182, 34, 2, 2, 'FD');
-  doc.setFontSize(8.5);
+  doc.roundedRect(14, Math.min(246, afterRoomsY + 8), 182, 34, 2, 2, 'FD');
+  doc.setFontSize(8.2);
   doc.setTextColor(51, 65, 85);
   const splitDisclaimer = doc.splitTextToSize(PRE_CERTIFICATION_DISCLAIMER, 174);
-  doc.text(splitDisclaimer, 18, afterRoomsY + 17);
+  doc.text(splitDisclaimer, 18, Math.min(253, afterRoomsY + 15));
 
   doc.save(`${safeFileSlug(projectName)}-compliance-pack.pdf`);
 }
