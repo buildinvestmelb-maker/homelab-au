@@ -171,11 +171,19 @@ describe('HomeLab. DA — Universal 8-State & Dual-Gate Compliance Engine', () =
 });
 
 describe('HomeLab. DA — Commercial Imports, Exporters & Validation Bounds', () => {
-  it('enforces file extension allowlist, 0-byte rejection, and 25 MB upload safety cap', () => {
+  it('enforces file extension allowlist, 0-byte rejection, 25 MB cap, and binary PNG/JPEG signature validation', async () => {
     expect(validateImportFile({ name: 'notes.txt', size: 120 })).toMatch(/Unsupported file type/i);
     expect(validateImportFile({ name: 'empty.dxf', size: 0 })).toMatch(/empty/i);
     expect(validateImportFile({ name: 'huge.ifc', size: 30 * 1024 * 1024 })).toMatch(/25 MB/i);
     expect(validateImportFile({ name: 'plan.dxf', size: 2048 })).toBeNull();
+
+    const { processCommercialFileImport } = await import('../src/engines/import/importEngine');
+    const fakePng = new File(['plain text pretending to be png'], 'disguised.png', {
+      type: 'image/png',
+    });
+    await expect(
+      processCommercialFileImport(fakePng, makeLot('VIC'), 'drawing'),
+    ).rejects.toThrow(/valid PNG image signature/i);
   });
 
   it('parses valid DXF, IFC4, and GeoJSON files and rejects corrupted files cleanly', () => {

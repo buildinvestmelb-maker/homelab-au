@@ -134,9 +134,9 @@ export function FreeDesignCanvas2D({
   const wallInternalStroke = isPaper ? '#3f3f46' : '#a8a6a1';
   const paperSurface = isPaper ? '#ffffff' : '#1e2024';
 
-  const vbW = 520;
+  const vbW = 560;
   const vbH = 600;
-  const padX = 46;
+  const padX = 56;
   const padY = 42;
   const scale = Math.min(
     (vbW - padX * 2) / Math.max(6, lot.widthM),
@@ -625,10 +625,10 @@ export function FreeDesignCanvas2D({
         </div>
       </div>
 
-      {/* Main Drafting Paper Viewport + Floating Vertical Tool Dock */}
-      <div className="relative flex-1 min-h-[430px] drafting-paper-grid overflow-auto flex items-center justify-center">
-        {/* Floating Architectural Tool Palette (Rayon / Archicad Style) */}
-        <div className="absolute left-3 top-3 z-10 flex flex-col gap-1 p-1.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)]/95 backdrop-blur shadow-sm">
+      {/* Mobile Horizontal Tool Strip (< sm) + Desktop Floating Dock */}
+      <div className="relative flex-1 min-h-[430px] drafting-paper-grid overflow-auto flex flex-col sm:flex-row items-center justify-center">
+        {/* Architectural Tool Palette (Horizontal strip on phones, floating vertical dock on desktop) */}
+        <div className="w-full sm:w-auto sm:absolute sm:left-3 sm:top-3 z-10 flex flex-row sm:flex-col justify-center sm:justify-start gap-1 p-1.5 border-b sm:border sm:rounded-xl border-[var(--studio-border)] bg-[var(--studio-surface)]/95 backdrop-blur sm:shadow-sm shrink-0">
           {(
             [
               ['select', MousePointer2, 'Select & Drag (V)'],
@@ -1204,33 +1204,92 @@ export function FreeDesignCanvas2D({
               );
             })}
 
-          {/* Room Architectural Typography Stamps */}
-          {levelSpaces.map((sp) => (
-            <g key={`lbl-${sp.id}`} className="pointer-events-none">
-              <text
-                x={toPxX(sp.x + sp.widthM / 2)}
-                y={toPxY(sp.y + sp.depthM / 2) - 2}
-                textAnchor="middle"
-                fill={inkPrimary}
-                fontSize={sp.widthM * scale < 68 ? 8 : 9.5}
-                fontWeight={600}
-              >
-                {sp.name}
-              </text>
-              <text
-                x={toPxX(sp.x + sp.widthM / 2)}
-                y={toPxY(sp.y + sp.depthM / 2) + 9}
-                textAnchor="middle"
-                fill={inkMuted}
-                fontSize={8}
-                fontFamily="monospace"
-              >
-                {(sp.widthM * sp.depthM).toFixed(1)} m²
-              </text>
-            </g>
-          ))}
+          {/* Room Architectural Typography Stamps (Zero Overlap Guaranteed) */}
+          {levelSpaces.map((sp) => {
+            const boxW = sp.widthM * scale;
+            const boxH = sp.depthM * scale;
+            const cx = toPxX(sp.x + sp.widthM / 2);
+            const cy = toPxY(sp.y + sp.depthM / 2);
+            const areaTxt = `${(sp.widthM * sp.depthM).toFixed(0)}m²`;
 
-          {/* Live Section Cut Line A — A' */}
+            // Narrow corridors (e.g. Entry Gallery / Hall): rotate vertically so text never collides horizontally!
+            if (boxW < 36) {
+              if (boxH < 36) return null;
+              return (
+                <g key={`lbl-${sp.id}`} className="pointer-events-none">
+                  <text
+                    x={cx}
+                    y={cy}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill={inkMuted}
+                    fontSize={6.8}
+                    fontFamily="monospace"
+                    fontWeight={600}
+                    transform={`rotate(-90 ${cx} ${cy})`}
+                  >
+                    HALL
+                  </text>
+                </g>
+              );
+            }
+
+            // Smart concise architectural labels guaranteed to fit inside boxW
+            const shortMap: Record<string, string> = {
+              'Master Suite': 'Master',
+              'Double Garage': 'Garage',
+              'Main Bath & WC': 'Bath & WC',
+              'Kitchen & Butler’s': 'Kitchen',
+              'North Living & Dining': 'Living',
+              'Bedroom 3 / Study': 'Bed 3',
+              'Bedroom 2': 'Bed 2',
+              'Living / Dining / Kitchen': 'Living',
+              'Guest Bath & Laundry': 'Bath / Ldy',
+            };
+            const maxChars = Math.max(5, Math.floor((boxW - 8) / 5.1));
+            let label = boxW < 92 && shortMap[sp.name] ? shortMap[sp.name] : sp.name;
+            if (label.length > maxChars) {
+              label = label.slice(0, maxChars).trim();
+            }
+            const fontSize = boxW < 64 ? 7.2 : boxW < 92 ? 8 : 8.8;
+            const pillW = Math.min(boxW - 4, Math.max(label.length * (fontSize * 0.62) + 8, 34));
+
+            return (
+              <g key={`lbl-${sp.id}`} className="pointer-events-none">
+                <rect
+                  x={cx - pillW / 2}
+                  y={cy - 10}
+                  width={pillW}
+                  height={21}
+                  rx={3}
+                  fill={paperSurface}
+                  fillOpacity={0.86}
+                />
+                <text
+                  x={cx}
+                  y={cy - 1.5}
+                  textAnchor="middle"
+                  fill={inkPrimary}
+                  fontSize={fontSize}
+                  fontWeight={600}
+                >
+                  {label}
+                </text>
+                <text
+                  x={cx}
+                  y={cy + 8}
+                  textAnchor="middle"
+                  fill={inkMuted}
+                  fontSize={7}
+                  fontFamily="monospace"
+                >
+                  {areaTxt}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Live Section Cut Line A — A' (Cleanly Separated from Right Depth Dimension) */}
           <g
             onPointerDown={(ev) => {
               if (activeTool === 'select' || activeTool === 'section') {
@@ -1241,20 +1300,20 @@ export function FreeDesignCanvas2D({
             className="cursor-ns-resize"
           >
             <line
-              x1={lotX - 24}
+              x1={lotX - 16}
               y1={toPxY(scene.sectionCut.yM)}
-              x2={lotX + lotPxW + 24}
+              x2={lotX + lotPxW + 16}
               y2={toPxY(scene.sectionCut.yM)}
               stroke={accent}
               strokeWidth={1.1}
               strokeDasharray="10 4 2 4"
             />
-            <circle cx={lotX - 28} cy={toPxY(scene.sectionCut.yM)} r={9} fill={accent} />
-            <text x={lotX - 28} y={toPxY(scene.sectionCut.yM) + 3} textAnchor="middle" fill="#fff" fontSize={9} fontWeight={700}>
+            <circle cx={lotX - 20} cy={toPxY(scene.sectionCut.yM)} r={8.5} fill={accent} />
+            <text x={lotX - 20} y={toPxY(scene.sectionCut.yM) + 3} textAnchor="middle" fill="#fff" fontSize={8.5} fontWeight={700}>
               A
             </text>
-            <circle cx={lotX + lotPxW + 28} cy={toPxY(scene.sectionCut.yM)} r={9} fill={accent} />
-            <text x={lotX + lotPxW + 28} y={toPxY(scene.sectionCut.yM) + 3} textAnchor="middle" fill="#fff" fontSize={9} fontWeight={700}>
+            <circle cx={lotX + lotPxW + 20} cy={toPxY(scene.sectionCut.yM)} r={8.5} fill={accent} />
+            <text x={lotX + lotPxW + 20} y={toPxY(scene.sectionCut.yM) + 3} textAnchor="middle" fill="#fff" fontSize={8.5} fontWeight={700}>
               A’
             </text>
           </g>
@@ -1323,7 +1382,7 @@ export function FreeDesignCanvas2D({
 
           {/* External Architectural Dimension Chains */}
           {layers.dimensions && (
-            <g className="pointer-events-none" fontFamily="monospace" fontSize={9.5} fill={inkMuted}>
+            <g className="pointer-events-none" fontFamily="monospace" fontSize={9} fill={inkMuted}>
               {/* Top Lot Width Chain */}
               <line x1={lotX} y1={lotY - 18} x2={lotX + lotPxW} y2={lotY - 18} stroke={inkMuted} strokeWidth={0.9} />
               <line x1={lotX} y1={lotY - 23} x2={lotX} y2={lotY - 13} stroke={inkMuted} strokeWidth={0.9} />
@@ -1332,13 +1391,13 @@ export function FreeDesignCanvas2D({
                 {Math.round(lot.widthM * 1000).toLocaleString('en-AU')} mm ({lot.widthM.toFixed(1)}m · {report.lotAreaSqm} m²)
               </text>
 
-              {/* Right Lot Depth Chain */}
-              <line x1={lotX + lotPxW + 18} y1={lotY} x2={lotX + lotPxW + 18} y2={lotY + lotPxH} stroke={inkMuted} strokeWidth={0.9} />
+              {/* Right Lot Depth Chain (Offset well clear of Section A' bubble) */}
+              <line x1={lotX + lotPxW + 36} y1={lotY} x2={lotX + lotPxW + 36} y2={lotY + lotPxH} stroke={inkMuted} strokeWidth={0.9} />
               <text
-                x={lotX + lotPxW + 30}
+                x={lotX + lotPxW + 47}
                 y={lotY + lotPxH / 2}
                 textAnchor="middle"
-                transform={`rotate(90 ${lotX + lotPxW + 30} ${lotY + lotPxH / 2})`}
+                transform={`rotate(90 ${lotX + lotPxW + 47} ${lotY + lotPxH / 2})`}
               >
                 {Math.round(lot.depthM * 1000).toLocaleString('en-AU')} mm DEPTH
               </text>

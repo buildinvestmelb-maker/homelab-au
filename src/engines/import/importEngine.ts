@@ -327,6 +327,24 @@ export function parseGeoJsonOrKml(
   };
 }
 
+async function readBlobBytes(blob: Blob): Promise<Uint8Array> {
+  if (typeof blob.arrayBuffer === 'function') {
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener('load', () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(new Uint8Array(reader.result));
+      } else {
+        reject(new Error('Unable to read binary file header.'));
+      }
+    });
+    reader.addEventListener('error', () => reject(new Error('Unable to read binary file header.')));
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
 export async function processCommercialFileImport(
   file: File,
   currentLot: LotGeometry,
@@ -345,7 +363,7 @@ export async function processCommercialFileImport(
   }
 
   if (ext === '.dwg') {
-    const buf = await file.slice(0, 16).arrayBuffer();
+    const buf = await readBlobBytes(file.slice(0, 16));
     const header = new TextDecoder('ascii').decode(buf);
     if (!header.startsWith('AC10')) {
       throw new Error(
@@ -382,6 +400,29 @@ export async function processCommercialFileImport(
   }
 
   if (ext === '.png' || ext === '.jpg' || ext === '.jpeg') {
+    const headerBytes = await readBlobBytes(file.slice(0, 12));
+    const isValidPng =
+      headerBytes.length >= 8 &&
+      headerBytes[0] === 0x89 &&
+      headerBytes[1] === 0x50 &&
+      headerBytes[2] === 0x4e &&
+      headerBytes[3] === 0x47 &&
+      headerBytes[4] === 0x0d &&
+      headerBytes[5] === 0x0a &&
+      headerBytes[6] === 0x1a &&
+      headerBytes[7] === 0x0a;
+    const isValidJpeg =
+      headerBytes.length >= 3 &&
+      headerBytes[0] === 0xff &&
+      headerBytes[1] === 0xd8 &&
+      headerBytes[2] === 0xff;
+
+    if ((ext === '.png' && !isValidPng) || ((ext === '.jpg' || ext === '.jpeg') && !isValidJpeg)) {
+      throw new Error(
+        `"${file.name}" does not have a valid ${ext.slice(1).toUpperCase()} image signature and cannot be imported. Your active floor plan was not modified.`,
+      );
+    }
+
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.addEventListener('load', () => resolve(String(reader.result ?? '')));
@@ -390,6 +431,26 @@ export async function processCommercialFileImport(
       );
       reader.readAsDataURL(file);
     });
+
+    // Verify the image decodes cleanly in browser environments
+    if (typeof Image !== 'undefined') {
+      await new Promise<void>((resolve, reject) => {
+        const img = new Image();
+        img.addEventListener('load', () => {
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) resolve();
+          else reject(new Error(`"${file.name}" appears corrupted (0×0 image dimensions).`));
+        });
+        img.addEventListener('error', () =>
+          reject(
+            new Error(
+              `"${file.name}" is corrupted or not a readable image. Your active floor plan was not modified.`,
+            ),
+          ),
+        );
+        img.src = dataUrl;
+      });
+    }
+
     const asset: ImportedAssetSummary = {
       id: `imp-${Date.now()}`,
       fileName: file.name,
@@ -398,7 +459,7 @@ export async function processCommercialFileImport(
       importedAt: new Date().toISOString(),
       entityCount: 1,
       layers: ['RASTER_UNDERLAY'],
-      notes: 'Calibrated raster floor plan underlay placed behind 2D smart walls.',
+      notes: 'Verified raster floor plan underlay placed behind 2D smart walls.',
       underlayDataUrl: dataUrl,
       opacity: 0.45,
       visible: true,
@@ -411,7 +472,7 @@ export async function processCommercialFileImport(
 
   if (ext === '.pdf') {
     // Parse PDF text using pdfjs-dist when running in browser, with safe fallback
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const bytes = await readBlobBytes(file);
     const sig = new TextDecoder('ascii').decode(bytes.slice(0, 5));
     if (sig !== '%PDF-') {
       throw new Error(`"${file.name}" does not start with a valid %PDF- header and cannot be opened.`);

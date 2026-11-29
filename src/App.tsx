@@ -928,7 +928,7 @@ export default function App() {
           {/* Primary Architectural Workspace Sheets */}
           <nav
             aria-label="Studio workspace sheets"
-            className="flex items-center gap-1 overflow-x-auto max-w-full py-0.5"
+            className="flex flex-wrap items-center gap-1 max-w-full py-0.5"
           >
             {(
               [
@@ -1009,7 +1009,27 @@ export default function App() {
       {/* Specialist Lifecycle Bar (Year 1 Architecture Student -> 30-Year Principal) */}
       <div className="border-b border-[var(--studio-border)] bg-[var(--studio-surface-2)]/70 px-3 sm:px-4 py-1.5">
         <div className="max-w-[1680px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+          {/* Mobile Compact Dropdown (Zero Mid-Word Clipping on 390px) */}
+          <label className="flex md:hidden items-center gap-2 w-full">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--studio-ink-soft)] shrink-0">
+              Practice Depth:
+            </span>
+            <select
+              aria-label="Practice Depth"
+              value={lifecycle}
+              onChange={(e) => handleSelectLifecycle(e.target.value as LifecycleStage)}
+              className="flex-1 min-w-0 rounded-md border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] px-2 py-1 text-xs font-medium text-[var(--studio-ink)]"
+            >
+              {LIFECYCLE_STAGES.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.badge} · {st.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Desktop Horizontal Practice Depth Switcher */}
+          <div className="hidden md:flex items-center gap-1.5">
             <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--studio-ink-soft)] pr-1 shrink-0">
               Practice Depth:
             </span>
