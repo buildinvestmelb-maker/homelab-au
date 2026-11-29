@@ -134,21 +134,53 @@ describe('HomeLab. DA — BIM/CAD Free-Design Scene Graph, Townhomes & Elemental
     expect(areas[1]).toBeCloseTo(48, 0);
   });
 
-  it('computes Victorian ResCode B17 daylight envelope profile and synthesizes 3 buildable lot options', () => {
+  it('computes Victorian ResCode B17 daylight envelope profile and guarantees 100% Dual-Gate PASS across all 3 Lot Solver options on narrow, standard, wide, and corner lots', () => {
     expect(getResCodeB17MaxHeightAtSetback(1.0, 1.0, 9.0)).toBeCloseTo(3.6, 1);
     expect(getResCodeB17MaxHeightAtSetback(1.99, 1.0, 9.0)).toBeCloseTo(6.9, 1);
     const prof = getResCodeB17ProfilePoints(1.0, 8.5);
     expect(prof.length).toBeGreaterThanOrEqual(4);
 
     const woodlea = ACTIVE_TRADING_ESTATES[0];
-    const wideLot = makeLot('VIC', 18, 32);
-    const options = solveThreeArchitecturalOptions(wideLot, woodlea);
-    expect(options).toHaveLength(3);
-    expect(options[0].optionLetter).toBe('A');
-    expect(options[1].optionLetter).toBe('B');
-    expect(options[2].optionLetter).toBe('C');
-    expect(options[2].scene.dwellingCount).toBe(3); // Wide 18m lot selects 3-Unit Townhome Row
-    expect(options[2].estGrossRealisationAud).toBeGreaterThan(options[2].report.estimatedBuildCostAud);
+    const testLots: LotGeometry[] = [
+      makeLot('VIC', 10.5, 28),
+      makeLot('VIC', 14, 32),
+      makeLot('VIC', 18, 32),
+      { ...makeLot('VIC', 16, 32), frontageType: 'corner' },
+    ];
+
+    for (const testLot of testLots) {
+      const options = solveThreeArchitecturalOptions(testLot, woodlea);
+      expect(options).toHaveLength(3);
+      for (const opt of options) {
+        expect(opt.report.gate1FailCount).toBe(0);
+        expect(opt.report.gate2FailCount).toBe(0);
+        expect(opt.report.readyForSubmission).toBe(true);
+        expect(opt.estGrossRealisationAud).toBeGreaterThan(opt.report.estimatedBuildCostAud);
+      }
+    }
+
+    const wideOptions = solveThreeArchitecturalOptions(makeLot('VIC', 18, 32), woodlea);
+    expect(wideOptions[2].scene.dwellingCount).toBe(3);
+  });
+
+  it('builds a valid 4-sheet Landscape A3 Council / DAP architectural drawing set PDF (A-101 to A-401)', async () => {
+    const { buildCouncilA3DrawingSetPdf } = await import('../src/engines/export/a3DrawingSetExport');
+    const woodlea = ACTIVE_TRADING_ESTATES[0];
+    const lot = makeLot('VIC', 18, 32);
+    const scene = buildArchitecturalPreset('townhome-row-3unit', lot, woodlea);
+    const metrics = computeSceneMetrics(lot, scene);
+    const base = createInitialDesignForEstate(woodlea, lot);
+    const synced = syncSceneToComplianceModel(base, lot, scene);
+    const report = evaluateDualGateCompliance(lot, woodlea, synced);
+
+    const doc = buildCouncilA3DrawingSetPdf('Woodlea 3-Unit Row', lot, woodlea, scene, metrics, report);
+    expect(doc.getNumberOfPages()).toBe(4);
+    const pageSize = doc.internal.pageSize;
+    expect(Math.round(pageSize.getWidth())).toBe(420);
+    expect(Math.round(pageSize.getHeight())).toBe(297);
+    const raw = doc.output('datauristring');
+    expect(raw.startsWith('data:application/pdf')).toBe(true);
+    expect(raw.length).toBeGreaterThan(15000);
   });
 });
 

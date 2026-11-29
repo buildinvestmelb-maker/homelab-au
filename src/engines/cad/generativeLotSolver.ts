@@ -108,12 +108,24 @@ export function solveThreeArchitecturalOptions(
     ? 'Surfmist (Light)'
     : 'Shale Grey (Medium-Light)';
 
-  const boostGlazingForWideLot = (scene: ArchitecturalScene): ArchitecturalScene => {
-    if (lot.widthM <= 15) return scene;
-    const scaleFactor = Math.min(1.65, lot.widthM / 13.5);
-    return {
+  const ensureCompliantScheme = (scene: ArchitecturalScene): ArchitecturalScene => {
+    const baseDesign = createInitialDesignForEstate(estate, lot);
+    const next: ArchitecturalScene = {
       ...scene,
-      openings: scene.openings.map((op) => {
+      roofColour: safeRoof,
+      drivewayWidthM: Math.min(scene.drivewayWidthM, estate.rules.maxDrivewayWidthM),
+      cornerArticulationEnabled: true,
+    };
+
+    // Scale glazing if habitable light or ventilation falls under NCC 10% / 5%
+    let metrics = computeSceneMetrics(lot, next);
+    if (metrics.habitableGlazingPct < 10.6 || metrics.ventilationOpenablePct < 5.4) {
+      const mult = Math.max(
+        1.12,
+        11.2 / Math.max(4, metrics.habitableGlazingPct),
+        5.8 / Math.max(2, metrics.ventilationOpenablePct),
+      );
+      next.openings = next.openings.map((op) => {
         const isGlazed =
           op.kind === 'window' ||
           op.kind === 'full-height-window' ||
@@ -122,42 +134,79 @@ export function solveThreeArchitecturalOptions(
         if (!isGlazed) return op;
         return {
           ...op,
-          widthMm: Math.min(5400, Math.round((op.widthMm * scaleFactor) / 50) * 50),
+          widthMm: Math.min(5400, Math.round((op.widthMm * Math.min(1.85, mult)) / 50) * 50),
           heightMm:
             op.kind === 'high-sill-window'
               ? op.heightMm
-              : Math.min(2400, Math.round((op.heightMm * 1.15) / 50) * 50),
+              : Math.min(2400, Math.round((op.heightMm * 1.12) / 50) * 50),
+          openablePct: Math.max(op.openablePct, 55),
         };
-      }),
-    };
+      });
+    }
+
+    // Enforce garage frontage dominance cap on narrow lots (e.g. 10.5m frontage)
+    const maxGarageW = Math.min(
+      estate.rules.maxGarageWidthM,
+      Math.max(3.0, Number(((lot.widthM * estate.rules.maxGarageFrontagePct) / 100 - 0.1).toFixed(2))),
+    );
+    const maxGarageMm = Math.round(maxGarageW * 1000);
+    if (next.dwellingCount === 1) {
+      next.openings = next.openings.map((op) =>
+        op.kind === 'garage-door' && op.widthMm > maxGarageMm
+          ? { ...op, widthMm: Math.max(2800, maxGarageMm) }
+          : op,
+      );
+    }
+
+    // Ensure roof pitch satisfies estate minimum when using non-parapet pitched roofs
+    if (next.roofType !== 'flat-parapet' && next.roofPitchDeg < estate.rules.minRoofPitchDeg) {
+      next.roofPitchDeg = estate.rules.minRoofPitchDeg;
+    }
+
+    // Verify height against estate + state max height; switch 2-storey pitched roof to articulated flat-parapet if needed
+    const synced = syncSceneToComplianceModel(baseDesign, lot, next);
+    const check = evaluateDualGateCompliance(lot, estate, synced);
+    if (check.estimatedHeightM > check.governingMaxHeightM) {
+      next.roofType = 'flat-parapet';
+      next.roofPitchDeg = 5;
+    }
+
+    metrics = computeSceneMetrics(lot, next);
+    void metrics;
+    return next;
   };
 
   // OPTION A: Single-Storey North-Sun Australian Pavilion (Lowest Build $/m2, Silver Livable H8)
-  const sceneA = boostGlazingForWideLot(buildArchitecturalPreset('pavilion-4bed', lot, estate));
-  sceneA.roofColour = safeRoof;
-  sceneA.facadePalette = 'melbourne-brick';
+  const sceneA = ensureCompliantScheme({
+    ...buildArchitecturalPreset('pavilion-4bed', lot, estate),
+    facadePalette: 'melbourne-brick',
+  });
 
-  // OPTION B: 2-Storey Stepped Courtyard Executive Home (Max Backyard POS + Upper Balcony)
-  const sceneB = boostGlazingForWideLot(buildArchitecturalPreset('narrow-courtyard-2st', lot, estate));
-  sceneB.roofColour = safeRoof;
-  sceneB.facadePalette = 'coastal-render';
-  sceneB.roofType = estate.rules.minRoofPitchDeg >= 20 ? 'hip' : 'skillion';
-  sceneB.roofPitchDeg = Math.max(15, estate.rules.minRoofPitchDeg);
+  // OPTION B: 2-Storey Stepped Courtyard Executive Home (Max Backyard POS + Articulated Parapet)
+  const sceneB = ensureCompliantScheme({
+    ...buildArchitecturalPreset('narrow-courtyard-2st', lot, estate),
+    facadePalette: 'coastal-render',
+    roofType: 'flat-parapet',
+    roofPitchDeg: 5,
+  });
 
-  // OPTION C: Highest-Yield Multi-Dwelling Scheme calibrated to lot frontage!
+  // OPTION C: Highest-Yield Multi-Dwelling Scheme calibrated to net buildable lot frontage!
+  const effectiveSide = Math.max(
+    estate.rules.minSideSetbackM,
+    lot.frontageType === 'corner' ? estate.rules.minSecondaryStreetSetbackM : 1.0,
+    1.0,
+  );
+  const buildableW = lot.widthM - effectiveSide * 2;
   const multiTypology: TypologyPresetId =
-    lot.widthM >= 16.0
+    buildableW >= 13.4
       ? 'townhome-row-3unit'
-      : lot.widthM >= 13.5
+      : buildableW >= 10.8
         ? 'duplex-side-by-side'
         : 'narrow-courtyard-2st';
-  const sceneC = boostGlazingForWideLot(buildArchitecturalPreset(multiTypology, lot, estate));
-  sceneC.roofColour = safeRoof;
-  sceneC.facadePalette = 'sandstone-cedar';
-  if (estate.rules.minRoofPitchDeg >= 20 && sceneC.roofType === 'flat-parapet') {
-    sceneC.roofType = 'hip';
-    sceneC.roofPitchDeg = estate.rules.minRoofPitchDeg;
-  }
+  const sceneC = ensureCompliantScheme({
+    ...buildArchitecturalPreset(multiTypology, lot, estate),
+    facadePalette: 'sandstone-cedar',
+  });
 
   const optATitle = 'Single-Storey North Pavilion';
   const optBTitle = '2-Storey Architectural Courtyard';

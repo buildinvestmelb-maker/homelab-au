@@ -1557,6 +1557,18 @@ export default function App() {
             theme={theme}
             projectName={projectName}
             estate={estate}
+            onExportA3Set={() =>
+              void import('./engines/export/a3DrawingSetExport').then((mod) =>
+                mod.downloadCouncilA3DrawingSetPdf(
+                  projectName,
+                  lot,
+                  estate,
+                  scene,
+                  sceneMetrics,
+                  report,
+                ),
+              )
+            }
           />
         )}
 
@@ -1598,6 +1610,8 @@ export default function App() {
             lot={lot}
             estate={estate}
             design={design}
+            scene={scene}
+            metrics={sceneMetrics}
             report={report}
             savedProjects={savedProjects}
             loadingProjects={loadingProjects}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Download } from 'lucide-react';
 import { openingWorldCoords } from '../engines/cad/geometryQueries';
 import { getResCodeB17ProfilePoints } from '../engines/cad/spatialBimEngine';
 import type { ArchitecturalScene, StudioTheme } from '../types/architecture';
@@ -11,6 +12,7 @@ interface ElevationsAndSectionViewProps {
   theme: StudioTheme;
   projectName?: string;
   estate?: EstateGuidelineProfile;
+  onExportA3Set?: () => void;
 }
 
 type DrawingSheet = 'street-elevation' | 'rear-elevation' | 'side-b17' | 'section-aa';
@@ -53,6 +55,7 @@ export function ElevationsAndSectionView({
   theme,
   projectName = 'HomeLab. DA Residence',
   estate,
+  onExportA3Set,
 }: ElevationsAndSectionViewProps) {
   const [sheet, setSheet] = useState<DrawingSheet>('street-elevation');
   const isPaper = theme === 'paper';
@@ -233,10 +236,22 @@ export function ElevationsAndSectionView({
             </button>
           ))}
         </div>
-        <span className="font-mono text-[11px] text-[var(--studio-ink-muted)]">
-          Scale 1:100 @ A3 · {scene.roofType.toUpperCase()} {scene.roofPitchDeg}° · Eaves{' '}
-          {scene.eaveOverhangMm}mm
-        </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="font-mono text-[11px] text-[var(--studio-ink-muted)]">
+            Scale 1:100 @ A3 · {scene.roofType.toUpperCase()} {scene.roofPitchDeg}° · Eaves{' '}
+            {scene.eaveOverhangMm}mm
+          </span>
+          {onExportA3Set && (
+            <button
+              type="button"
+              onClick={onExportA3Set}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--studio-ink)] text-[var(--studio-surface)] text-[11px] font-semibold hover:opacity-90 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export 4-Sheet A3 .PDF
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Publication-Grade Council / DAP A3 Drawing Sheet */}

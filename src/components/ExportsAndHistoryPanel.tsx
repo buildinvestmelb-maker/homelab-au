@@ -9,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   Layers,
+  Map as MapIcon,
   Trash2,
 } from 'lucide-react';
 import {
@@ -18,6 +19,7 @@ import {
   downloadIfc4File,
   exportCompliancePdfPack,
 } from '../engines/export/exportEngine';
+import type { ArchitecturalScene, SceneMetricsSummary } from '../types/architecture';
 import type {
   ComplianceReport,
   EstateGuidelineProfile,
@@ -32,6 +34,8 @@ interface ExportsAndHistoryPanelProps {
   lot: LotGeometry;
   estate: EstateGuidelineProfile;
   design: HomeDesignModel;
+  scene: ArchitecturalScene;
+  metrics: SceneMetricsSummary;
   report: ComplianceReport;
   savedProjects: SavedHomeProject[];
   loadingProjects: boolean;
@@ -46,6 +50,8 @@ export function ExportsAndHistoryPanel({
   lot,
   estate,
   design,
+  scene,
+  metrics,
   report,
   savedProjects,
   loadingProjects,
@@ -57,11 +63,11 @@ export function ExportsAndHistoryPanel({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const runExport = (key: string, label: string, fn: () => void) => {
+  const runExport = async (key: string, label: string, fn: () => void | Promise<void>) => {
     if (exportBusy) return;
     setExportBusy(key);
     try {
-      fn();
+      await fn();
       setToast(`${label} downloaded cleanly.`);
     } catch {
       setToast(`Unable to generate ${label}. Please retry.`);
@@ -129,6 +135,41 @@ export function ExportsAndHistoryPanel({
           </span>
         </div>
 
+        {/* Flagship 4-Sheet Landscape A3 Council / DAP Drawing Set Banner */}
+        <div className="rounded-xl border border-[var(--studio-accent)] bg-[var(--studio-surface-2)] p-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3 max-w-2xl">
+            <div className="w-10 h-10 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] flex items-center justify-center shrink-0">
+              <MapIcon className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold text-[var(--studio-ink)]">
+                Full 4-Sheet Landscape A3 Council / DAP Drawing Set (.PDF)
+              </div>
+              <p className="text-xs text-[var(--studio-ink-muted)] mt-0.5">
+                Includes scaled <strong>A-101 Floor Plan</strong>, <strong>A-201 Street &amp; North Elevations + ResCode B17</strong>,{' '}
+                <strong>A-301 Structural Section A–A’ &amp; Door/Window Schedules</strong>, and{' '}
+                <strong>A-401 Dual-Gate Audit &amp; Elemental QS</strong> with Australian A3 title blocks.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={exportBusy !== null}
+            onClick={() =>
+              void runExport('a3pdf', '4-Sheet A3 Architectural Drawing Set', async () => {
+                const { downloadCouncilA3DrawingSetPdf } = await import(
+                  '../engines/export/a3DrawingSetExport'
+                );
+                downloadCouncilA3DrawingSetPdf(projectName, lot, estate, scene, metrics, report);
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] text-xs font-semibold hover:opacity-90 disabled:opacity-60 cursor-pointer shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            {exportBusy === 'a3pdf' ? 'Building A3 Set...' : 'Download 4-Sheet A3 .PDF'}
+          </button>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <button
             type="button"
@@ -138,12 +179,12 @@ export function ExportsAndHistoryPanel({
                 exportCompliancePdfPack(projectName, lot, estate, design, report),
               )
             }
-            className="rounded-xl border border-[var(--studio-accent)] bg-[var(--studio-surface-2)] hover:opacity-90 disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
+            className="rounded-xl border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] hover:border-[var(--studio-accent)] disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
           >
             <FileText className="w-5 h-5 text-[var(--studio-accent)]" />
             <div className="text-sm font-semibold text-[var(--studio-ink)]">DAP &amp; NCC PDF Report</div>
             <p className="text-xs text-[var(--studio-ink-muted)]">
-              Full Gate 1 + Gate 2 clause scorecard, room areas, provenance &amp; disclaimer.
+              A4 Gate 1 + Gate 2 clause scorecard, vector plan, room areas, provenance &amp; disclaimer.
             </p>
             <div className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--studio-accent)] pt-1">
               <Download className="w-3.5 h-3.5" />

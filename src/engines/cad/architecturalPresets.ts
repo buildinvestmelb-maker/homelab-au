@@ -106,7 +106,11 @@ export function buildArchitecturalPreset(
 ): ArchitecturalScene {
   const roofColour = estate.rules.prohibitDarkRoof ? 'Surfmist (Light)' : 'Shale Grey (Medium-Light)';
   const minFront = Math.max(estate.rules.minFrontSetbackM + 0.2, 4.0);
-  const minSide = Math.max(estate.rules.minSideSetbackM, 1.0);
+  const minSide = Math.max(
+    estate.rules.minSideSetbackM,
+    lot.frontageType === 'corner' ? estate.rules.minSecondaryStreetSetbackM : 1.0,
+    1.0,
+  );
   const minRear = Math.max(estate.rules.minRearSetbackM + 2.2, lot.rearEasementM + 2.5, 5.5);
 
   if (presetId === 'blank-site') {
@@ -144,7 +148,7 @@ export function buildArchitecturalPreset(
     const side = Math.max(1.2, minSide);
     const front = Math.max(4.2, minFront);
     const rear = Math.max(5.5, minRear);
-    const totalW = Math.max(13.5, lot.widthM - side * 2);
+    const totalW = r2(Math.max(9.6, lot.widthM - side * 2));
     const unitW = totalW / 3;
     const bodyD = Math.max(13.0, Math.min(18.5, lot.depthM - front - rear));
     const yRear = r2(lot.depthM - front - bodyD);
@@ -289,7 +293,7 @@ export function buildArchitecturalPreset(
     const side = Math.max(1.0, minSide);
     const front = Math.max(4.5, minFront);
     const rear = Math.max(5.8, minRear);
-    const totalW = Math.max(11.6, lot.widthM - side * 2);
+    const totalW = r2(Math.max(8.8, lot.widthM - side * 2));
     const halfW = totalW / 2;
     const bodyD = Math.max(14.0, Math.min(19.5, lot.depthM - front - rear));
     const yRear = r2(lot.depthM - front - bodyD);
@@ -384,7 +388,7 @@ export function buildArchitecturalPreset(
   }
 
   // =========================================================================
-  // PRESET 2: NARROW-LOT 2-STOREY COURTYARD HOME (10.5m x 28m SLHC)
+  // PRESET 2: NARROW-LOT 2-STOREY COURTYARD HOME (10.5m+ / EXECUTIVE 2-STOREY)
   // =========================================================================
   if (presetId === 'narrow-courtyard-2st') {
     const walls: WallNode[] = [];
@@ -393,57 +397,70 @@ export function buildArchitecturalPreset(
     const furniture: FurnitureNode[] = [];
 
     const left = lot.frontageType === 'zero-lot' ? 0.15 : Math.max(1.0, minSide);
-    const right = Math.max(1.0, minSide);
-    const front = Math.max(4.0, minFront);
-    const rear = Math.max(5.0, minRear);
-    const fpW = Math.max(7.2, lot.widthM - left - right);
-    const fpD = Math.max(13.5, Math.min(18.0, lot.depthM - front - rear));
+    const right =
+      lot.frontageType === 'corner'
+        ? Math.max(minSide, estate.rules.minSecondaryStreetSetbackM)
+        : Math.max(1.0, minSide);
+    const front = Math.max(4.2, minFront);
+    const rear = Math.max(5.2, minRear);
+    // Keep 2-storey volume architecturally proportioned (creates lush side courtyard on wide lots & keeps roof under 8.5m!)
+    const maxSpanW = Math.max(7.2, lot.widthM - left - right);
+    const fpW = r2(Math.min(11.4, maxSpanW));
+    const fpD = r2(Math.max(13.5, Math.min(17.2, lot.depthM - front - rear)));
     const yRear = r2(lot.depthM - front - fpD);
     const yFront = r2(lot.depthM - front);
 
     const gOuter = addRectWalls(walls, 'nc-g', 1, left, yRear, fpW, fpD, 'external-render', 220, 2740);
     const yGar = r2(yFront - 6.0);
-    const garW = Math.min(4.2, fpW * 0.5);
+    const maxGar = Math.min(
+      estate.rules.maxGarageWidthM,
+      (lot.widthM * estate.rules.maxGarageFrontagePct) / 100 - 0.15,
+    );
+    const garW = r2(Math.max(3.4, Math.min(4.8, fpW * 0.48, maxGar)));
     const xGar = r2(left + fpW - garW);
-    const yLiv = r2(yRear + fpD * 0.44);
+    const yLiv = r2(yRear + fpD * 0.46);
 
     // Internal ground walls
     walls.push(
       { id: 'nc-g-int-gar', level: 1, x1: xGar, y1: yGar, x2: r2(left + fpW), y2: yGar, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
       { id: 'nc-g-int-hall', level: 1, x1: xGar, y1: yGar, x2: xGar, y2: yFront, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
-      { id: 'nc-g-int-wet', level: 1, x1: left, y1: yLiv, x2: r2(left + fpW * 0.45), y2: yLiv, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
-      { id: 'nc-g-int-wc', level: 1, x1: r2(left + fpW * 0.45), y1: yLiv, x2: r2(left + fpW * 0.45), y2: yGar, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+      { id: 'nc-g-int-wet', level: 1, x1: left, y1: yLiv, x2: r2(left + fpW * 0.44), y2: yLiv, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
+      { id: 'nc-g-int-wc', level: 1, x1: r2(left + fpW * 0.44), y1: yLiv, x2: r2(left + fpW * 0.44), y2: yGar, thicknessMm: 110, heightMm: 2740, wallType: 'internal-stud' },
     );
 
     openings.push(
-      { id: 'nc-op-ent', wallId: gOuter.south, level: 1, kind: 'entry-door', offsetRatio: 0.22, widthMm: 920, heightMm: 2340, sillMm: 0, clearOpeningMm: 870, openablePct: 100, swingDir: 1, tag: 'D1' },
+      { id: 'nc-op-ent', wallId: gOuter.south, level: 1, kind: 'entry-door', offsetRatio: 0.22, widthMm: 960, heightMm: 2340, sillMm: 0, clearOpeningMm: 880, openablePct: 100, swingDir: 1, tag: 'D1' },
       { id: 'nc-op-gar', wallId: gOuter.south, level: 1, kind: 'garage-door', offsetRatio: 0.74, widthMm: Math.round((garW - 0.5) * 1000), heightMm: 2150, sillMm: 0, clearOpeningMm: Math.round((garW - 0.6) * 1000), openablePct: 100, swingDir: 1, tag: 'G1' },
-      { id: 'nc-op-stk', wallId: gOuter.north, level: 1, kind: 'alfresco-stacker', offsetRatio: 0.5, widthMm: 4200, heightMm: 2400, sillMm: 0, clearOpeningMm: 2100, openablePct: 50, swingDir: 1, tag: 'W1' },
-      { id: 'nc-op-side', wallId: gOuter.east, level: 1, kind: 'full-height-window', offsetRatio: 0.35, widthMm: 2400, heightMm: 2100, sillMm: 300, clearOpeningMm: 1200, openablePct: 50, swingDir: 1, tag: 'W2' },
+      { id: 'nc-op-stk', wallId: gOuter.north, level: 1, kind: 'alfresco-stacker', offsetRatio: 0.5, widthMm: Math.min(5400, Math.round(fpW * 560)), heightMm: 2400, sillMm: 0, clearOpeningMm: 2400, openablePct: 55, swingDir: 1, tag: 'W1' },
+      { id: 'nc-op-side-e', wallId: gOuter.east, level: 1, kind: 'full-height-window', offsetRatio: 0.34, widthMm: 3200, heightMm: 2150, sillMm: 250, clearOpeningMm: 1600, openablePct: 55, swingDir: 1, tag: 'W2' },
+      { id: 'nc-op-side-w', wallId: gOuter.west, level: 1, kind: 'window', offsetRatio: 0.26, widthMm: 2400, heightMm: 1700, sillMm: 600, clearOpeningMm: 1200, openablePct: 55, swingDir: 1, tag: 'W6' },
       { id: 'nc-op-wc-d', wallId: 'nc-g-int-wc', level: 1, kind: 'internal-door', offsetRatio: 0.5, widthMm: 870, heightMm: 2040, sillMm: 0, clearOpeningMm: 820, openablePct: 100, swingDir: 1, tag: 'D2' },
     );
 
-    // Upper floor stepped back from front and rear
+    // Upper floor stepped back inside ResCode B17 envelope from front, rear & side
     const uRear = r2(yRear + 2.4);
-    const uFront = r2(yFront - 1.0);
+    const uFront = r2(yFront - 1.1);
     const uD = r2(uFront - uRear);
-    const uOuter = addRectWalls(walls, 'nc-u', 2, left, uRear, fpW, uD, 'external-timber', 180, 2550);
+    const uLeft = r2(left + (lot.widthM >= 13 ? 0.6 : 0));
+    const uW = r2(fpW - (lot.widthM >= 13 ? 1.2 : 0));
+    const uOuter = addRectWalls(walls, 'nc-u', 2, uLeft, uRear, uW, uD, 'external-timber', 180, 2550);
     const yMidU = r2(uRear + uD * 0.5);
     walls.push(
-      { id: 'nc-u-int1', level: 2, x1: left, y1: yMidU, x2: r2(left + fpW), y2: yMidU, thicknessMm: 110, heightMm: 2550, wallType: 'internal-stud' },
+      { id: 'nc-u-int1', level: 2, x1: uLeft, y1: yMidU, x2: r2(uLeft + uW), y2: yMidU, thicknessMm: 110, heightMm: 2550, wallType: 'internal-stud' },
     );
     openings.push(
-      { id: 'nc-u-wf', wallId: uOuter.south, level: 2, kind: 'window', offsetRatio: 0.5, widthMm: 3200, heightMm: 1500, sillMm: 900, clearOpeningMm: 1600, openablePct: 50, swingDir: 1, tag: 'W3' },
-      { id: 'nc-u-wr', wallId: uOuter.north, level: 2, kind: 'high-sill-window', offsetRatio: 0.5, widthMm: 2400, heightMm: 700, sillMm: 1700, clearOpeningMm: 1200, openablePct: 50, swingDir: 1, tag: 'W4' },
-      { id: 'nc-u-ws', wallId: uOuter.east, level: 2, kind: 'high-sill-window', offsetRatio: 0.5, widthMm: 1800, heightMm: 650, sillMm: 1700, clearOpeningMm: 900, openablePct: 50, swingDir: 1, tag: 'W5' },
+      { id: 'nc-u-wf', wallId: uOuter.south, level: 2, kind: 'full-height-window', offsetRatio: 0.5, widthMm: Math.min(4600, Math.round(uW * 520)), heightMm: 2050, sillMm: 450, clearOpeningMm: 2100, openablePct: 55, swingDir: 1, tag: 'W3' },
+      { id: 'nc-u-wr', wallId: uOuter.north, level: 2, kind: 'high-sill-window', offsetRatio: 0.5, widthMm: Math.min(4200, Math.round(uW * 480)), heightMm: 750, sillMm: 1700, clearOpeningMm: 1800, openablePct: 55, swingDir: 1, tag: 'W4' },
+      { id: 'nc-u-ws', wallId: uOuter.east, level: 2, kind: 'high-sill-window', offsetRatio: 0.5, widthMm: 2800, heightMm: 750, sillMm: 1700, clearOpeningMm: 1400, openablePct: 55, swingDir: 1, tag: 'W5' },
+      { id: 'nc-u-ww', wallId: uOuter.west, level: 2, kind: 'high-sill-window', offsetRatio: 0.5, widthMm: 2400, heightMm: 750, sillMm: 1700, clearOpeningMm: 1200, openablePct: 55, swingDir: 1, tag: 'W7' },
     );
 
     spaces.push(
       { id: 'nc-sp-liv', level: 1, name: 'Living / Dining / Kitchen', category: 'living', x: r2(left + 0.3), y: r2(yRear + 0.3), widthM: r2(fpW - 0.6), depthM: r2(yLiv - yRear - 0.4), ceilingMm: 2740, floorFinish: 'oak' },
-      { id: 'nc-sp-wet', level: 1, name: 'Guest Bath & Laundry', category: 'bathroom', x: r2(left + 0.3), y: r2(yLiv + 0.2), widthM: r2(fpW * 0.43 - 0.3), depthM: r2(yGar - yLiv - 0.4), ceilingMm: 2400, floorFinish: 'tile' },
+      { id: 'nc-sp-wet', level: 1, name: 'Guest Bath & Laundry', category: 'bathroom', x: r2(left + 0.3), y: r2(yLiv + 0.2), widthM: r2(fpW * 0.42 - 0.3), depthM: r2(yGar - yLiv - 0.4), ceilingMm: 2400, floorFinish: 'tile' },
       { id: 'nc-sp-gar', level: 1, name: 'Garage', category: 'garage', x: r2(xGar + 0.15), y: r2(yGar + 0.15), widthM: r2(garW - 0.35), depthM: 5.7, ceilingMm: 2740, floorFinish: 'concrete' },
-      { id: 'nc-sp-m', level: 2, name: 'Master Suite', category: 'master', x: r2(left + 0.3), y: r2(yMidU + 0.2), widthM: r2(fpW - 0.6), depthM: r2(uFront - yMidU - 0.4), ceilingMm: 2550, floorFinish: 'carpet' },
-      { id: 'nc-sp-b2', level: 2, name: 'Beds 2 & 3 + Retreat', category: 'bedroom', x: r2(left + 0.3), y: r2(uRear + 0.2), widthM: r2(fpW - 0.6), depthM: r2(yMidU - uRear - 0.4), ceilingMm: 2550, floorFinish: 'carpet' },
+      { id: 'nc-sp-m', level: 2, name: 'Master Suite', category: 'master', x: r2(uLeft + 0.3), y: r2(yMidU + 0.2), widthM: r2(uW - 0.6), depthM: r2(uFront - yMidU - 0.4), ceilingMm: 2550, floorFinish: 'carpet' },
+      { id: 'nc-sp-b2', level: 2, name: 'Beds 2 & 3 + Retreat', category: 'bedroom', x: r2(uLeft + 0.3), y: r2(uRear + 0.2), widthM: r2(uW - 0.6), depthM: r2(yMidU - uRear - 0.4), ceilingMm: 2550, floorFinish: 'carpet' },
     );
 
     furniture.push(
@@ -454,8 +471,8 @@ export function buildArchitecturalPreset(
       { id: 'nc-f-wc', level: 1, kind: 'wc-ncc', x: r2(left + 1.3), y: r2(yLiv + 1.2), widthM: 1.2, depthM: 1.6, rotationDeg: 0 },
       { id: 'nc-f-shw', level: 1, kind: 'shower-hobless', x: r2(left + 1.3), y: r2(yLiv + 2.8), widthM: 1.0, depthM: 1.2, rotationDeg: 0 },
       { id: 'nc-f-car', level: 1, kind: 'car', x: r2(xGar + garW / 2), y: r2(yGar + 3.0), widthM: 2.0, depthM: 4.8, rotationDeg: 0 },
-      { id: 'nc-f-bk', level: 2, kind: 'bed-king', x: r2(left + fpW * 0.5), y: r2(uFront - 2.3), widthM: 1.9, depthM: 2.1, rotationDeg: 0 },
-      { id: 'nc-f-bq', level: 2, kind: 'bed-queen', x: r2(left + fpW * 0.3), y: r2(uRear + 1.8), widthM: 1.6, depthM: 2.0, rotationDeg: 180 },
+      { id: 'nc-f-bk', level: 2, kind: 'bed-king', x: r2(uLeft + uW * 0.5), y: r2(uFront - 2.3), widthM: 1.9, depthM: 2.1, rotationDeg: 0 },
+      { id: 'nc-f-bq', level: 2, kind: 'bed-queen', x: r2(uLeft + uW * 0.35), y: r2(uRear + 1.8), widthM: 1.6, depthM: 2.0, rotationDeg: 180 },
       { id: 'nc-tree-1', level: 1, kind: 'tree', x: r2(left + 1.8), y: 2.1, widthM: 2.5, depthM: 2.5, rotationDeg: 0 },
     );
 
@@ -473,7 +490,7 @@ export function buildArchitecturalPreset(
       roofColour,
       facadePalette: 'coastal-render',
       eaveOverhangMm: 450,
-      drivewayWidthM: 3.6,
+      drivewayWidthM: Math.min(3.6, estate.rules.maxDrivewayWidthM),
       cornerArticulationEnabled: true,
     };
   }

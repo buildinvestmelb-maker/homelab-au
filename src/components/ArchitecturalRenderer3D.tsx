@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Box, Camera, Download, Sparkles, Sun, X } from 'lucide-react';
+import { Box, Camera, Download, Eye, Sparkles, Sun, X } from 'lucide-react';
 import { getResCodeB17ProfilePoints } from '../engines/cad/spatialBimEngine';
 import type {
   ArchitecturalScene,
@@ -20,7 +20,22 @@ interface ArchitecturalRenderer3DProps {
   projectName?: string;
 }
 
-type CameraAnglePreset = 'hero-3q' | 'street-eye' | 'courtyard' | 'aerial';
+type CameraAnglePreset =
+  | 'hero-3q'
+  | 'street-eye'
+  | 'courtyard'
+  | 'aerial'
+  | 'interior-living'
+  | 'interior-gallery'
+  | 'interior-master';
+
+function isInteriorCamera(preset: CameraAnglePreset): boolean {
+  return (
+    preset === 'interior-living' ||
+    preset === 'interior-gallery' ||
+    preset === 'interior-master'
+  );
+}
 
 const ROOF_HEX: Record<RoofColour, string> = {
   'Surfmist (Light)': '#e4e5e0',
@@ -589,6 +604,14 @@ export function ArchitecturalRenderer3D({
     lastY: 0,
   });
 
+  const walkRef = useRef({
+    x: 0,
+    y: 1.62,
+    z: 0,
+    yaw: Math.PI, // looking toward -Z (North Alfresco!)
+    pitch: -0.05,
+  });
+
   useEffect(() => {
     setRenderStyle(defaultRenderStyle);
   }, [defaultRenderStyle]);
@@ -599,13 +622,79 @@ export function ArchitecturalRenderer3D({
     const width = Math.max(300, container.clientWidth);
     const height = Math.max(300, container.clientHeight);
     const aspect = width / height;
+    const inWalk = isInteriorCamera(anglePreset);
 
     // Aspect-aware hero camera framing so narrow split panes & wide 3D panes frame the architecture crisply
     const sceneRadius = Math.max(lot.widthM, lot.depthM) * 0.68;
     const aspectFactor = Math.max(1.0, 1.1 / Math.max(0.46, Math.min(1.2, aspect)));
     const baseDist = Math.max(25, sceneRadius * 1.82 * aspectFactor);
 
-    if (renderStyle === 'street-eye' || anglePreset === 'street-eye') {
+    if (inWalk) {
+      // Dynamically spawn eye-level 1.60m camera inside real BIM room coordinates & aim at architectural focal assemblies
+      const toWx = (mx: number) => mx - lot.widthM / 2;
+      const toWz = (my: number) => my - lot.depthM / 2;
+      const livingSp = sceneData.spaces.find((s) => s.level === 1 && s.category === 'living');
+      const kitchenSp = sceneData.spaces.find((s) => s.level === 1 && s.category === 'kitchen');
+      const gallerySp = sceneData.spaces.find((s) => s.level === 1 && s.category === 'corridor');
+      const masterSp = sceneData.spaces.find((s) => s.category === 'master');
+      const islandFurn = sceneData.furniture.find((f) => f.level === 1 && f.kind === 'kitchen-island');
+      const sofaFurn = sceneData.furniture.find((f) => f.level === 1 && f.kind === 'sofa');
+      const masterBed = sceneData.furniture.find(
+        (f) =>
+          (f.kind === 'bed-king' || f.kind === 'bed-queen') &&
+          (!masterSp || f.level === masterSp.level),
+      );
+
+      if (anglePreset === 'interior-gallery' && gallerySp) {
+        const camX = toWx(gallerySp.x + gallerySp.widthM * 0.5);
+        const camZ = toWz(gallerySp.y + Math.max(1.2, gallerySp.depthM - 0.95));
+        const lookX = toWx(islandFurn ? islandFurn.x - 0.4 : gallerySp.x + gallerySp.widthM * 0.5);
+        const lookZ = toWz(livingSp ? livingSp.y : gallerySp.y - 6.0);
+        walkRef.current = {
+          x: camX,
+          y: 1.6,
+          z: camZ,
+          yaw: Math.atan2(lookX - camX, lookZ - camZ),
+          pitch: -0.04,
+        };
+      } else if (anglePreset === 'interior-master' && masterSp) {
+        const baseEyeY = masterSp.level === 2 ? 0.24 + 2.74 + 0.3 + 1.54 : 1.56;
+        // Stand safely inside the NE corner of Master Suite looking diagonally SW across the King Bed & Bedside Lamps
+        const camX = toWx(masterSp.x + Math.max(0.6, masterSp.widthM - 0.55));
+        const camZ = toWz(masterSp.y + Math.min(0.65, masterSp.depthM * 0.22));
+        const lookX = toWx(masterBed ? masterBed.x - 0.15 : masterSp.x + masterSp.widthM * 0.42);
+        const lookZ = toWz(masterBed ? masterBed.y + 0.35 : masterSp.y + masterSp.depthM * 0.75);
+        walkRef.current = {
+          x: camX,
+          y: baseEyeY,
+          z: camZ,
+          yaw: Math.atan2(lookX - camX, lookZ - camZ),
+          pitch: -0.14,
+        };
+      } else if (kitchenSp || livingSp) {
+        const anchor = kitchenSp ?? livingSp!;
+        const target = livingSp ?? kitchenSp!;
+        // Stand at the open gallery-to-kitchen architectural threshold (clear of Butler's Pantry wall on far East)
+        const camX = toWx(anchor.x + Math.min(1.05, anchor.widthM * 0.22));
+        const camZ = toWz(anchor.y + Math.max(0.6, anchor.depthM - 0.32));
+        const focusX = islandFurn && sofaFurn
+          ? (islandFurn.x * 0.55 + sofaFurn.x * 0.45)
+          : islandFurn
+            ? islandFurn.x + 0.2
+            : target.x + target.widthM * 0.52;
+        const lookX = toWx(focusX);
+        const lookZ = toWz(target.y - 0.6);
+        walkRef.current = {
+          x: camX,
+          y: 1.62,
+          z: camZ,
+          yaw: Math.atan2(lookX - camX, lookZ - camZ),
+          pitch: -0.08,
+        };
+      } else {
+        walkRef.current = { x: 0, y: 1.62, z: 2.0, yaw: Math.PI, pitch: -0.04 };
+      }
+    } else if (renderStyle === 'street-eye' || anglePreset === 'street-eye') {
       orbitRef.current.theta = 0.28;
       orbitRef.current.phi = 1.44;
       orbitRef.current.radius = Math.max(19, baseDist * 0.66);
@@ -643,7 +732,7 @@ export function ArchitecturalRenderer3D({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = renderStyle === 'golden-dusk' ? 1.18 : 1.08;
+    renderer.toneMappingExposure = inWalk ? 1.16 : renderStyle === 'golden-dusk' ? 1.18 : 1.08;
     rendererRef.current = renderer;
 
     container.innerHTML = '';
@@ -665,16 +754,16 @@ export function ArchitecturalRenderer3D({
 
     scene.fog = new THREE.FogExp2(
       isClay ? 0xefece4 : isDusk ? 0x252d43 : isXray ? 0x11151d : 0xdbe6ef,
-      isXray ? 0.004 : 0.0052,
+      inWalk ? 0.0022 : isXray ? 0.004 : 0.0052,
     );
 
-    const camera = new THREE.PerspectiveCamera(40, aspect, 0.3, 300);
+    const camera = new THREE.PerspectiveCamera(inWalk ? 60 : 40, aspect, inWalk ? 0.1 : 0.3, 300);
 
     // Physical Hemisphere + Australian Solar Key Light + Rim Fill
     const hemi = new THREE.HemisphereLight(
       isDusk ? 0xffc694 : isClay ? 0xffffff : 0xeaf4ff,
       isClay ? 0xd4cfc4 : isDusk ? 0x2e354a : 0x676258,
-      isDusk ? 0.65 : isClay ? 1.05 : 0.82,
+      inWalk ? 1.05 : isDusk ? 0.65 : isClay ? 1.05 : 0.82,
     );
     scene.add(hemi);
 
@@ -697,7 +786,7 @@ export function ArchitecturalRenderer3D({
     sun.shadow.camera.far = 160;
     scene.add(sun);
 
-    const fill = new THREE.DirectionalLight(isDusk ? 0x7392cc : 0xcce0f7, 0.42);
+    const fill = new THREE.DirectionalLight(isDusk ? 0x7392cc : 0xcce0f7, inWalk ? 0.55 : 0.42);
     fill.position.set(-sunPos.x * 0.65, 18, -sunPos.z * 0.65);
     scene.add(fill);
 
@@ -749,7 +838,7 @@ export function ArchitecturalRenderer3D({
       } else if (wt === 'party-fire-frl60') {
         mat = new THREE.MeshStandardMaterial({ color: 0xc9c0b5, roughness: 0.88 });
       } else if (wt === 'internal-stud') {
-        mat = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.88 });
+        mat = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.86 });
       } else {
         mat = new THREE.MeshStandardMaterial({
           map: texRender?.map,
@@ -775,17 +864,17 @@ export function ArchitecturalRenderer3D({
       roughness: 0.72,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: isDusk ? 0xffd599 : 0x8bb6d4,
-      emissive: isDusk ? new THREE.Color(0xff9b3d) : new THREE.Color(0x0b1622),
-      emissiveIntensity: isDusk ? 0.95 : 0.08,
-      roughness: 0.06,
-      metalness: 0.12,
+      color: inWalk ? 0xdbeeff : isDusk ? 0xffd599 : 0x8bb6d4,
+      emissive: inWalk ? new THREE.Color(0x000000) : isDusk ? new THREE.Color(0xff9b3d) : new THREE.Color(0x0b1622),
+      emissiveIntensity: inWalk ? 0 : isDusk ? 0.95 : 0.08,
+      roughness: 0.05,
+      metalness: 0.1,
       reflectivity: 0.95,
       clearcoat: 1.0,
       clearcoatRoughness: 0.05,
-      envMapIntensity: 1.85,
+      envMapIntensity: inWalk ? 1.1 : 1.85,
       transparent: true,
-      opacity: isDusk ? 0.88 : 0.66,
+      opacity: inWalk ? 0.18 : isDusk ? 0.88 : 0.66,
     });
     const balustradeGlassMat = new THREE.MeshPhysicalMaterial({
       color: 0xc8e1f0,
@@ -1019,10 +1108,46 @@ export function ArchitecturalRenderer3D({
       floorFinishMesh.receiveShadow = true;
       scene.add(floorFinishMesh);
 
-      if (isDusk) {
-        const warmGlow = new THREE.PointLight(0xffb45c, 22, 24);
-        warmGlow.position.set(wx((minX + maxX) / 2), baseY + maxH * 0.68, wz((minY + maxY) / 2));
+      // Interior Plasterboard Ceiling + Recessed Warm LED Downlight Grid (for realistic interior walkthrough!)
+      if (!dollhouseCut) {
+        const ceilMat = new THREE.MeshStandardMaterial({
+          color: isClay ? 0xf5f3ed : 0xf7f5f0,
+          roughness: 0.92,
+        });
+        const ceilingPlane = new THREE.Mesh(
+          new THREE.BoxGeometry(spanW - 0.12, 0.05, spanD - 0.12),
+          ceilMat,
+        );
+        ceilingPlane.position.set(wx((minX + maxX) / 2), baseY + maxH - 0.025, wz((minY + maxY) / 2));
+        scene.add(ceilingPlane);
+
+        // Recessed architectural downlights across living/kitchen & bedrooms
+        const cols = Math.max(2, Math.min(4, Math.floor(spanW / 3.4)));
+        const rows = Math.max(2, Math.min(5, Math.floor(spanD / 3.6)));
+        for (let cxIdx = 0; cxIdx < cols; cxIdx += 1) {
+          for (let czIdx = 0; czIdx < rows; czIdx += 1) {
+            const lx = minX + ((cxIdx + 0.5) * spanW) / cols;
+            const lz = minY + ((czIdx + 0.5) * spanD) / rows;
+            const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.02, 10), ledGlowMat);
+            puck.position.set(wx(lx), baseY + maxH - 0.055, wz(lz));
+            scene.add(puck);
+          }
+        }
+      }
+
+      if (isDusk || inWalk) {
+        const warmGlow = new THREE.PointLight(
+          isDusk ? 0xffb45c : 0xfff1dc,
+          isDusk ? 22 : 14,
+          24,
+        );
+        warmGlow.position.set(wx((minX + maxX) / 2), baseY + maxH * 0.72, wz((minY + maxY) / 2));
         scene.add(warmGlow);
+
+        // Secondary North Living / Kitchen warm architectural fill light
+        const livingGlow = new THREE.PointLight(isDusk ? 0xffc074 : 0xfff5e4, inWalk ? 13 : 10, 18);
+        livingGlow.position.set(wx(minX + spanW * 0.7), baseY + maxH * 0.76, wz(minY + spanD * 0.32));
+        scene.add(livingGlow);
       }
 
       const wallCutScale = dollhouseCut && lvl === sceneData.storeys ? 0.65 : 1.0;
@@ -1323,14 +1448,61 @@ export function ArchitecturalRenderer3D({
       g.position.set(wx(f.x), fBaseY, wz(f.y));
       g.rotation.y = -(f.rotationDeg * Math.PI) / 180;
 
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: isClay ? 0xd2ccc0 : 0xc7a063,
+        roughness: 0.28,
+        metalness: 0.72,
+      });
+      const rugMat = new THREE.MeshStandardMaterial({
+        color: isClay ? 0xe8e4db : 0xdcd6cb,
+        roughness: 0.96,
+      });
+
       if (f.kind === 'kitchen-island') {
-        const base = new THREE.Mesh(new THREE.BoxGeometry(f.widthM, 0.88, f.depthM - 0.12), joineryMat);
-        base.position.y = 0.44;
-        const top = new THREE.Mesh(new THREE.BoxGeometry(f.widthM + 0.08, 0.06, f.depthM), stoneTopMat);
+        // Architectural stone waterfall island + recessed matte cabinetry + 3 bar stools + 3 hanging brass/black pendants!
+        const base = new THREE.Mesh(new THREE.BoxGeometry(f.widthM - 0.1, 0.88, f.depthM - 0.24), doorTimberMat);
+        base.position.set(0, 0.44, 0.06);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(f.widthM + 0.08, 0.065, f.depthM), stoneTopMat);
         top.position.y = 0.91;
+        const wfL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.92, f.depthM), stoneTopMat);
+        wfL.position.set(-f.widthM / 2 - 0.01, 0.46, 0);
+        const wfR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.92, f.depthM), stoneTopMat);
+        wfR.position.set(f.widthM / 2 + 0.01, 0.46, 0);
         base.castShadow = true;
-        g.add(base, top);
-      } else if (f.kind === 'alfresco-table') {
+        top.castShadow = true;
+        g.add(base, top, wfL, wfR);
+
+        // 3 Architectural Bar Stools tucked on living side of island
+        for (const sr of [-0.32, 0, 0.32]) {
+          const stoolSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.17, 0.05, 12), doorTimberMat);
+          stoolSeat.position.set(f.widthM * sr, 0.66, -f.depthM / 2 - 0.18);
+          const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.64, 8), trimMat);
+          stoolLeg.position.set(f.widthM * sr, 0.32, -f.depthM / 2 - 0.18);
+          g.add(stoolSeat, stoolLeg);
+        }
+
+        // 3 Hanging Architectural Pendant Lights from Ceiling above Island
+        if (!dollhouseCut) {
+          for (const pr of [-0.3, 0, 0.3]) {
+            const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.88, 6), trimMat);
+            cord.position.set(f.widthM * pr, 2.26, 0);
+            const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 0.16, 14), brassMat);
+            shade.position.set(f.widthM * pr, 1.82, 0);
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), ledGlowMat);
+            bulb.position.set(f.widthM * pr, 1.74, 0);
+            g.add(cord, shade, bulb);
+          }
+          if (inWalk || isDusk) {
+            const islandLight = new THREE.PointLight(
+              isDusk ? 0xffc67c : 0xfff5e6,
+              isDusk ? 16 : 9,
+              9.5,
+            );
+            islandLight.position.set(0, 1.92, 0);
+            g.add(islandLight);
+          }
+        }
+      } else if (f.kind === 'dining' || f.kind === 'alfresco-table') {
         const top = new THREE.Mesh(new THREE.BoxGeometry(f.widthM, 0.06, f.depthM), soffitMat);
         top.position.y = 0.74;
         top.castShadow = true;
@@ -1339,6 +1511,19 @@ export function ArchitecturalRenderer3D({
         const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, f.depthM * 0.8), trimMat);
         leg2.position.set(f.widthM * 0.38, 0.36, 0);
         g.add(top, leg1, leg2);
+
+        // 6 Minimal Architectural Dining Chairs
+        for (const cr of [-0.32, 0, 0.32]) {
+          for (const side of [-1, 1]) {
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.045, 0.4), doorTimberMat);
+            seat.position.set(f.widthM * cr, 0.45, side * (f.depthM / 2 + 0.22));
+            const back = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.045), doorTimberMat);
+            back.position.set(f.widthM * cr, 0.65, side * (f.depthM / 2 + 0.4));
+            const cLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.34), trimMat);
+            cLeg.position.set(f.widthM * cr, 0.22, side * (f.depthM / 2 + 0.22));
+            g.add(seat, back, cLeg);
+          }
+        }
       } else if (f.kind === 'stair') {
         const steps = 14;
         const stepH = 3.0 / steps;
@@ -1350,17 +1535,62 @@ export function ArchitecturalRenderer3D({
           g.add(tread);
         }
       } else if (f.kind === 'bed-king' || f.kind === 'bed-queen') {
-        const mat = new THREE.Mesh(new THREE.BoxGeometry(f.widthM, 0.48, f.depthM), joineryMat);
-        mat.position.y = 0.24;
-        const head = new THREE.Mesh(new THREE.BoxGeometry(f.widthM + 0.1, 1.08, 0.12), sofaMat);
-        head.position.set(0, 0.54, -f.depthM / 2 + 0.06);
-        g.add(mat, head);
+        const bedRug = new THREE.Mesh(new THREE.BoxGeometry(f.widthM + 1.25, 0.02, f.depthM + 0.7), rugMat);
+        bedRug.position.set(0, 0.01, 0.15);
+        bedRug.receiveShadow = true;
+        const mat = new THREE.Mesh(new THREE.BoxGeometry(f.widthM, 0.46, f.depthM), joineryMat);
+        mat.position.y = 0.23;
+        const duvet = new THREE.Mesh(new THREE.BoxGeometry(f.widthM + 0.04, 0.24, f.depthM * 0.68), rugMat);
+        duvet.position.set(0, 0.38, f.depthM * 0.14);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(f.widthM + 0.26, 1.15, 0.12), sofaMat);
+        head.position.set(0, 0.57, -f.depthM / 2 + 0.06);
+        const pil1 = new THREE.Mesh(new THREE.BoxGeometry(f.widthM * 0.38, 0.16, 0.42), stoneTopMat);
+        pil1.position.set(-f.widthM * 0.23, 0.52, -f.depthM / 2 + 0.34);
+        const pil2 = new THREE.Mesh(new THREE.BoxGeometry(f.widthM * 0.38, 0.16, 0.42), stoneTopMat);
+        pil2.position.set(f.widthM * 0.23, 0.52, -f.depthM / 2 + 0.34);
+        g.add(bedRug, mat, duvet, head, pil1, pil2);
+
+        // Twin Oak Bedside Tables + Warm Bedside Globe Lamps
+        for (const side of [-1, 1]) {
+          const bx = side * (f.widthM / 2 + 0.34);
+          const table = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.42), doorTimberMat);
+          table.position.set(bx, 0.23, -f.depthM / 2 + 0.24);
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.14, 8), brassMat);
+          stem.position.set(bx, 0.51, -f.depthM / 2 + 0.24);
+          const globe = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), ledGlowMat);
+          globe.position.set(bx, 0.64, -f.depthM / 2 + 0.24);
+          g.add(table, stem, globe);
+        }
+
+        if (f.kind === 'bed-king' && (inWalk || isDusk)) {
+          const bedLight = new THREE.PointLight(
+            isDusk ? 0xffba6a : 0xfff3de,
+            isDusk ? 14 : 8,
+            8.5,
+          );
+          bedLight.position.set(0, 1.85, 0.2);
+          g.add(bedLight);
+        }
       } else if (f.kind === 'sofa') {
+        // Woven Neutral Wool Area Rug + Architectural Sofa + Walnut Coffee Table
+        const rug = new THREE.Mesh(new THREE.BoxGeometry(f.widthM + 1.1, 0.02, f.depthM + 1.8), rugMat);
+        rug.position.set(0, 0.01, 0.55);
+        rug.receiveShadow = true;
         const seat = new THREE.Mesh(new THREE.BoxGeometry(f.widthM, 0.42, f.depthM), sofaMat);
         seat.position.y = 0.21;
+        seat.castShadow = true;
         const back = new THREE.Mesh(new THREE.BoxGeometry(f.widthM, 0.78, 0.22), sofaMat);
         back.position.set(0, 0.39, -f.depthM / 2 + 0.11);
-        g.add(seat, back);
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.62, f.depthM), sofaMat);
+        armL.position.set(-f.widthM / 2 + 0.09, 0.31, 0);
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.62, f.depthM), sofaMat);
+        armR.position.set(f.widthM / 2 - 0.09, 0.31, 0);
+        const coffeeTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.05, 0.72), doorTimberMat);
+        coffeeTop.position.set(0, 0.36, f.depthM / 2 + 0.68);
+        coffeeTop.castShadow = true;
+        const coffeeBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.34, 0.56), trimMat);
+        coffeeBase.position.set(0, 0.17, f.depthM / 2 + 0.68);
+        g.add(rug, seat, back, armL, armR, coffeeTop, coffeeBase);
       }
       scene.add(g);
     });
@@ -1532,12 +1762,22 @@ export function ArchitecturalRenderer3D({
     }
 
     const renderFrame = () => {
-      const o = orbitRef.current;
-      const cx = o.radius * Math.sin(o.phi) * Math.sin(o.theta);
-      const cy = Math.max(1.5, o.radius * Math.cos(o.phi));
-      const cz = o.radius * Math.sin(o.phi) * Math.cos(o.theta);
-      camera.position.set(cx, cy, cz);
-      camera.lookAt(0, o.targetY, 1.0);
+      if (inWalk) {
+        const w = walkRef.current;
+        camera.position.set(w.x, w.y, w.z);
+        const lookDist = 4.0;
+        const lx = w.x + Math.sin(w.yaw) * Math.cos(w.pitch) * lookDist;
+        const ly = w.y + Math.sin(w.pitch) * lookDist;
+        const lz = w.z + Math.cos(w.yaw) * Math.cos(w.pitch) * lookDist;
+        camera.lookAt(lx, ly, lz);
+      } else {
+        const o = orbitRef.current;
+        const cx = o.radius * Math.sin(o.phi) * Math.sin(o.theta);
+        const cy = Math.max(1.5, o.radius * Math.cos(o.phi));
+        const cz = o.radius * Math.sin(o.phi) * Math.cos(o.theta);
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(0, o.targetY, 1.0);
+      }
       renderer.render(scene, camera);
     };
 
@@ -1554,18 +1794,55 @@ export function ArchitecturalRenderer3D({
       const dy = e.clientY - orbitRef.current.lastY;
       orbitRef.current.lastX = e.clientX;
       orbitRef.current.lastY = e.clientY;
-      orbitRef.current.theta -= dx * 0.0075;
-      orbitRef.current.phi = Math.max(0.14, Math.min(1.48, orbitRef.current.phi - dy * 0.0075));
+      if (inWalk) {
+        walkRef.current.yaw -= dx * 0.0055;
+        walkRef.current.pitch = Math.max(-0.55, Math.min(0.55, walkRef.current.pitch - dy * 0.0045));
+      } else {
+        orbitRef.current.theta -= dx * 0.0075;
+        orbitRef.current.phi = Math.max(0.14, Math.min(1.48, orbitRef.current.phi - dy * 0.0075));
+      }
       renderFrame();
     };
     const onUp = () => {
       orbitRef.current.dragging = false;
     };
+    const stepWalk = (forward: number, strafe: number) => {
+      const w = walkRef.current;
+      const fx = Math.sin(w.yaw);
+      const fz = Math.cos(w.yaw);
+      const rx = Math.cos(w.yaw);
+      const rz = -Math.sin(w.yaw);
+      w.x = Math.max(-lot.widthM / 2 + 0.5, Math.min(lot.widthM / 2 - 0.5, w.x + fx * forward + rx * strafe));
+      w.z = Math.max(-lot.depthM / 2 + 0.5, Math.min(lot.depthM / 2 - 0.5, w.z + fz * forward + rz * strafe));
+      renderFrame();
+    };
     const onWheel = (e: WheelEvent) => {
       if (!renderActive) return;
       e.preventDefault();
-      orbitRef.current.radius = Math.max(11, Math.min(82, orbitRef.current.radius + e.deltaY * 0.03));
-      renderFrame();
+      if (inWalk) {
+        stepWalk(-Math.sign(e.deltaY) * 0.45, 0);
+      } else {
+        orbitRef.current.radius = Math.max(11, Math.min(82, orbitRef.current.radius + e.deltaY * 0.03));
+        renderFrame();
+      }
+    };
+    const onWalkKey = (e: KeyboardEvent) => {
+      if (!inWalk || !renderActive) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        stepWalk(0.45, 0);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        stepWalk(-0.45, 0);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepWalk(0, -0.4);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepWalk(0, 0.4);
+      }
     };
 
     const el = renderer.domElement;
@@ -1574,6 +1851,7 @@ export function ArchitecturalRenderer3D({
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     el.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onWalkKey);
 
     const ro = new ResizeObserver(() => {
       const nw = Math.max(300, container.clientWidth);
@@ -1591,6 +1869,7 @@ export function ArchitecturalRenderer3D({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       el.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onWalkKey);
       skyEnv?.bgTex.dispose();
       skyEnv?.envRT.dispose();
       renderer.dispose();
@@ -1666,6 +1945,8 @@ export function ArchitecturalRenderer3D({
     }
   };
 
+  const walkthroughActive = isInteriorCamera(anglePreset);
+
   return (
     <div className="relative flex flex-col h-full rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] overflow-hidden">
       {/* Minimal Architectural Render Controls */}
@@ -1701,11 +1982,36 @@ export function ArchitecturalRenderer3D({
             onChange={(e) => setAnglePreset(e.target.value as CameraAnglePreset)}
             className="rounded border border-[var(--studio-border)] bg-[var(--studio-surface-2)] px-2 py-1 text-[11px] text-[var(--studio-ink)]"
           >
-            <option value="hero-3q">Hero 3/4 Facade</option>
-            <option value="street-eye">Street Eye-Level</option>
-            <option value="courtyard">North Courtyard</option>
-            <option value="aerial">Site Massing Aerial</option>
+            <optgroup label="Exterior Cameras">
+              <option value="hero-3q">Hero 3/4 Facade</option>
+              <option value="street-eye">Street Eye-Level</option>
+              <option value="courtyard">North Courtyard</option>
+              <option value="aerial">Site Massing Aerial</option>
+            </optgroup>
+            <optgroup label="Interior Walkthrough (1.6m Eye)">
+              <option value="interior-living">Interior · Living &amp; Kitchen</option>
+              <option value="interior-gallery">Interior · Entry Gallery</option>
+              <option value="interior-master">Interior · Master Suite</option>
+            </optgroup>
           </select>
+
+          <button
+            type="button"
+            onClick={() =>
+              setAnglePreset((prev) =>
+                isInteriorCamera(prev) ? 'hero-3q' : 'interior-living',
+              )
+            }
+            title="Toggle First-Person Interior Architectural Walkthrough"
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] cursor-pointer ${
+              walkthroughActive
+                ? 'border-[var(--studio-accent)] text-[var(--studio-accent)] bg-[var(--studio-surface-2)] font-medium'
+                : 'border-[var(--studio-border)] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]'
+            }`}
+          >
+            <Eye className="w-3 h-3" />
+            {walkthroughActive ? 'Exit Interior' : 'Walk Inside'}
+          </button>
 
           <button
             type="button"
@@ -1758,6 +2064,36 @@ export function ArchitecturalRenderer3D({
 
       {/* 3D WebGL Canvas */}
       <div className="relative flex-1 min-h-[400px]">
+        {walkthroughActive && webglReady && (
+          <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-surface)]/92 backdrop-blur text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[var(--studio-ink)]">
+              <Eye className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
+              INTERIOR WALKTHROUGH (1.6m EYE) · Drag to look · Scroll / Arrows to step
+            </span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  ['interior-living', 'Living'],
+                  ['interior-gallery', 'Gallery'],
+                  ['interior-master', 'Master'],
+                ] as const
+              ).map(([presetKey, lbl]) => (
+                <button
+                  key={presetKey}
+                  type="button"
+                  onClick={() => setAnglePreset(presetKey)}
+                  className={`px-2 py-0.5 rounded font-mono text-[10px] cursor-pointer ${
+                    anglePreset === presetKey
+                      ? 'bg-[var(--studio-accent)] text-[var(--studio-accent-ink)]'
+                      : 'bg-[var(--studio-surface-2)] text-[var(--studio-ink)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {webglReady ? (
           <div
             ref={containerRef}
