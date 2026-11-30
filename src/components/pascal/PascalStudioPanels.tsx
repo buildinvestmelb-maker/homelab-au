@@ -129,7 +129,7 @@ export function PascalBuildToolsPanel() {
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-3 text-xs">
-      <div className="rounded-lg border border-border bg-muted/40 px-2.5 py-2 text-[11px] text-muted-foreground">
+      <div className="rounded-none border border-border bg-muted/40 px-2.5 py-2 text-[11px] text-muted-foreground">
         Native <strong>@pascal-app/editor</strong> parametric BIM tools. Every wall, door,
         window, slab, or roof edit syncs live into Gate 1 Estate DAP &amp; Gate 2 NCC 2022 checks.
       </div>
@@ -158,9 +158,9 @@ export function PascalBuildToolsPanel() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => activatePascalBuildTool(kind)}
-                className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium cursor-pointer ${
+                className={`flex items-center justify-between gap-2 rounded-none border px-2.5 py-2 text-left text-xs font-medium cursor-pointer ${
                   active
-                    ? 'border-[var(--studio-accent)] bg-[var(--studio-accent)]/15 text-[var(--studio-ink)]'
+                    ? 'border-[var(--studio-accent)] bg-[var(--studio-warn-bg)] text-[var(--studio-ink)]'
                     : 'border-[var(--studio-border)] bg-[var(--studio-surface-2)] hover:bg-[var(--studio-surface)] text-[var(--studio-ink)]'
                 }`}
               >
@@ -207,7 +207,7 @@ export function PascalItemsCatalogPanel() {
 }
 
 /**
- * HomeLab. DA Australian Brief, Typology Presets, Active Trading Estate & Lot Panel.
+ * Home.lab Australian Brief, Typology Presets, Active Trading Estate & Lot Panel.
  */
 export function HomeLabBriefTabPanel() {
   const {
@@ -262,15 +262,15 @@ export function HomeLabBriefTabPanel() {
       <button
         type="button"
         onClick={onOpenSolverModal}
-        className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--studio-accent)] px-3 py-2 text-xs font-semibold text-[var(--studio-accent-ink)] hover:opacity-90 cursor-pointer"
+        className="w-full inline-flex items-center justify-center gap-1.5 rounded-none bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] px-3 py-2 text-xs font-semibold text-[var(--studio-accent-ink)] cursor-pointer"
       >
         <Sparkles className="h-3.5 w-3.5" />
         Solve Lot (3 Code-Screened Options)
       </button>
 
       {/* Typology & Presets */}
-      <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5 space-y-1.5">
-        <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--studio-ink-muted)]">
+      <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5 space-y-1.5">
+        <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--studio-ink-soft)]">
           Australian Typologies
         </div>
         {TYPOLOGY_PRESETS.map((p) => {
@@ -280,7 +280,7 @@ export function HomeLabBriefTabPanel() {
               key={p.id}
               type="button"
               onClick={() => onSelectPreset(p.id)}
-              className={`w-full rounded-lg border px-2.5 py-1.5 text-left transition cursor-pointer ${
+              className={`w-full rounded-none border px-2.5 py-1.5 text-left transition cursor-pointer ${
                 active
                   ? 'border-[var(--studio-accent)] bg-[var(--studio-surface-2)]'
                   : 'border-transparent hover:border-[var(--studio-border)] hover:bg-[var(--studio-surface-2)]/60'
@@ -294,15 +294,15 @@ export function HomeLabBriefTabPanel() {
       </div>
 
       {/* Active Trading Estate & Lot Controls */}
-      <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5 space-y-2">
+      <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--studio-accent)]">
+          <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--studio-accent)]">
             Active Trading Project
           </span>
           <button
             type="button"
             onClick={onOpenEstatesTab}
-            className="text-[10px] underline text-[var(--studio-ink)] cursor-pointer"
+            className="text-[10px] font-mono underline text-[var(--studio-ink)] cursor-pointer"
           >
             Browse All
           </button>
@@ -321,7 +321,7 @@ export function HomeLabBriefTabPanel() {
               aria-label="Australian State"
               value={lot.state}
               onChange={(e) => onStateChange(e.target.value as AustralianState)}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
             >
               {AUSTRALIAN_STATES.map((st) => (
                 <option key={st} value={st}>
@@ -338,7 +338,7 @@ export function HomeLabBriefTabPanel() {
               step="0.5"
               value={lot.widthM}
               onChange={(e) => onLotChange({ widthM: Number(e.target.value) })}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
             />
           </label>
           <label className="space-y-0.5">
@@ -349,7 +349,7 @@ export function HomeLabBriefTabPanel() {
               step="0.5"
               value={lot.depthM}
               onChange={(e) => onLotChange({ depthM: Number(e.target.value) })}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
             />
           </label>
         </div>
@@ -361,7 +361,7 @@ export function HomeLabBriefTabPanel() {
               aria-label="Lot Type"
               value={lot.frontageType}
               onChange={(e) => onLotChange({ frontageType: e.target.value as LotFrontageType })}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
             >
               {frontageOptions.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -376,7 +376,7 @@ export function HomeLabBriefTabPanel() {
               aria-label="Bushfire Attack Level"
               value={lot.balRating}
               onChange={(e) => onLotChange({ balRating: e.target.value as BushfireAttackLevel })}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
             >
               {balOptions.map((b) => (
                 <option key={b} value={b}>
@@ -390,7 +390,7 @@ export function HomeLabBriefTabPanel() {
         {lotValidationError && (
           <div
             role="alert"
-            className="rounded border px-2 py-1.5 text-[11px]"
+            className="rounded-none border px-2 py-1.5 text-[11px]"
             style={{
               borderColor: 'var(--studio-err)',
               backgroundColor: 'var(--studio-err-bg)',
@@ -403,8 +403,8 @@ export function HomeLabBriefTabPanel() {
       </div>
 
       {/* Materiality, Roof & Statutory Clearances */}
-      <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5 space-y-2">
-        <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--studio-ink-muted)]">
+      <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5 space-y-2">
+        <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--studio-ink-soft)]">
           Envelope, Roof &amp; Clearances
         </div>
 
@@ -419,7 +419,7 @@ export function HomeLabBriefTabPanel() {
                 onSceneStylePatch({ roofType: rt });
                 onDesignPatch({ roofType: rt });
               }}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
             >
               {roofOptions.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -438,7 +438,7 @@ export function HomeLabBriefTabPanel() {
                 onSceneStylePatch({ roofColour: rc });
                 onDesignPatch({ roofColour: rc });
               }}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
             >
               {roofColourOptions.map((c) => (
                 <option key={c} value={c}>
@@ -459,7 +459,7 @@ export function HomeLabBriefTabPanel() {
               onSceneStylePatch({ facadePalette: fp });
               onDesignPatch({ facadePalette: fp });
             }}
-            className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
+            className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] text-[var(--studio-ink)]"
           >
             {paletteOptions.map((o) => (
               <option key={o.value} value={o.value}>
@@ -478,7 +478,7 @@ export function HomeLabBriefTabPanel() {
               step="0.1"
               value={design.frontSetbackM}
               onChange={(e) => onDesignPatch({ frontSetbackM: Number(e.target.value) })}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
             />
           </label>
           <label className="space-y-0.5">
@@ -489,7 +489,7 @@ export function HomeLabBriefTabPanel() {
               step="0.1"
               value={design.garageWidthM}
               onChange={(e) => onDesignPatch({ garageWidthM: Number(e.target.value) })}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
             />
           </label>
           <label className="space-y-0.5">
@@ -500,7 +500,7 @@ export function HomeLabBriefTabPanel() {
               step="10"
               value={design.entryCorridorWidthMm}
               onChange={(e) => onDesignPatch({ entryCorridorWidthMm: Number(e.target.value) })}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
             />
           </label>
           <label className="space-y-0.5">
@@ -511,7 +511,7 @@ export function HomeLabBriefTabPanel() {
               step="10"
               value={design.entryDoorClearWidthMm}
               onChange={(e) => onDesignPatch({ entryDoorClearWidthMm: Number(e.target.value) })}
-              className="w-full rounded border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-1.5 py-1 text-[11px] font-mono text-[var(--studio-ink)]"
             />
           </label>
         </div>
@@ -521,7 +521,7 @@ export function HomeLabBriefTabPanel() {
 }
 
 /**
- * HomeLab. DA Dual-Gate Compliance Audit + AI Studio Partner docked inside Pascal's v2 column.
+ * Home.lab Dual-Gate Compliance Audit + AI Studio Partner docked inside Pascal's v2 column.
  */
 export function HomeLabAuditTabPanel() {
   const {
@@ -562,7 +562,7 @@ function togglePascalWalkthrough(): void {
 
 /**
  * Left floating viewer toolbar over Pascal's 3D/2D viewport:
- * ResCode B17 3D Envelope toggle + 1-Click First-Person Walkthrough + Solve Lot.
+ * ResCode B17 3D Envelope toggle + 1-Click First-Person Walkthrough + Display Modes.
  */
 export function PascalViewerToolbarLeft() {
   const { showB17Prism, setShowB17Prism, report } = useHomeLabStudio();
@@ -584,16 +584,18 @@ export function PascalViewerToolbarLeft() {
     useViewer.getState().setWallMode(next);
   };
 
+  const b17Active = showB17Prism || !report.readyForSubmission;
+
   return (
-    <div className="inline-flex h-8 flex-nowrap items-center overflow-hidden rounded-xl border border-border bg-background/90 px-0.5 sm:px-1 shadow-md backdrop-blur-md gap-0.5 whitespace-nowrap">
+    <div className="inline-flex h-8 flex-nowrap items-center overflow-hidden rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface)]/95 px-0.5 sm:px-1 backdrop-blur-md gap-0.5 whitespace-nowrap">
       <button
         type="button"
         onClick={togglePascalWalkthrough}
         title="First-Person 1.6m Eye-Level Walkthrough inside Pascal 3D"
-        className={`inline-flex h-6 items-center gap-1 rounded-lg px-1.5 sm:px-2 text-[11px] font-medium cursor-pointer ${
+        className={`inline-flex h-6 items-center gap-1 rounded-none px-1.5 sm:px-2 text-[11px] font-medium cursor-pointer ${
           isWalkthrough
             ? 'bg-[var(--studio-accent)] text-[var(--studio-accent-ink)]'
-            : 'text-foreground hover:bg-accent'
+            : 'text-[var(--studio-ink)] hover:bg-[var(--studio-surface-2)]'
         }`}
       >
         <Footprints className="h-3.5 w-3.5 shrink-0" />
@@ -604,11 +606,17 @@ export function PascalViewerToolbarLeft() {
         type="button"
         onClick={() => setShowB17Prism(!showB17Prism)}
         title="Toggle 3D ResCode B17 / Estate Daylight Envelope Prism"
-        className={`inline-flex h-6 items-center gap-1 rounded-lg px-1.5 sm:px-2 text-[11px] font-medium cursor-pointer ${
-          showB17Prism || !report.readyForSubmission
-            ? 'bg-emerald-700/15 text-emerald-700 dark:text-emerald-400'
-            : 'text-foreground hover:bg-accent'
-        }`}
+        className="inline-flex h-6 items-center gap-1 rounded-none px-1.5 sm:px-2 text-[11px] font-mono font-medium cursor-pointer"
+        style={
+          b17Active
+            ? {
+                backgroundColor: report.readyForSubmission
+                  ? 'var(--studio-warn-bg)'
+                  : 'var(--studio-err-bg)',
+                color: report.readyForSubmission ? 'var(--studio-warn)' : 'var(--studio-err)',
+              }
+            : { color: 'var(--studio-ink)' }
+        }
       >
         <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
         <span>B17</span>
@@ -618,7 +626,7 @@ export function PascalViewerToolbarLeft() {
         type="button"
         onClick={cycleWallMode}
         title="Cycle Wall Display (Full / Cutaway / Low)"
-        className="hidden sm:inline-flex h-6 items-center gap-1 rounded-lg px-1.5 text-[11px] text-foreground hover:bg-accent cursor-pointer"
+        className="hidden sm:inline-flex h-6 items-center gap-1 rounded-none px-1.5 text-[11px] text-[var(--studio-ink)] hover:bg-[var(--studio-surface-2)] cursor-pointer"
       >
         <Waves className="h-3.5 w-3.5 shrink-0" />
         <span className="capitalize hidden lg:inline">{wallMode}</span>
@@ -628,7 +636,7 @@ export function PascalViewerToolbarLeft() {
         type="button"
         onClick={cycleLevelMode}
         title="Cycle Storey Mode (Stacked / Exploded / Solo)"
-        className="hidden xl:inline-flex h-6 items-center gap-1 rounded-lg px-1.5 text-[11px] text-foreground hover:bg-accent cursor-pointer"
+        className="hidden xl:inline-flex h-6 items-center gap-1 rounded-none px-1.5 text-[11px] text-[var(--studio-ink)] hover:bg-[var(--studio-surface-2)] cursor-pointer"
       >
         <Layers className="h-3.5 w-3.5 shrink-0" />
         <span className="capitalize">{levelMode}</span>
@@ -645,19 +653,19 @@ export function PascalViewerToolbarRight() {
   const { onCaptureArchVizPlate } = useHomeLabStudio();
 
   return (
-    <div className="inline-flex h-8 items-center gap-0.5 sm:gap-1 rounded-xl border border-border bg-background/90 px-1 sm:px-1.5 shadow-md backdrop-blur-md">
+    <div className="inline-flex h-8 items-center gap-0.5 sm:gap-1 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface)]/95 px-1 sm:px-1.5 backdrop-blur-md">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             title="Daylight, Quality & Technical Edges"
-            className="inline-flex h-6 items-center gap-1 rounded-lg px-1.5 sm:px-2 text-[11px] font-medium text-foreground hover:bg-accent cursor-pointer"
+            className="inline-flex h-6 items-center gap-1 rounded-none px-1.5 sm:px-2 text-[11px] font-medium text-[var(--studio-ink)] hover:bg-[var(--studio-surface-2)] cursor-pointer"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Display</span>
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuContent align="end" className="min-w-48 rounded-none">
           <DaylightMenu />
           <QualityMenu />
           <EdgesToggleItem />
@@ -669,7 +677,7 @@ export function PascalViewerToolbarRight() {
         aria-label="Capture High-Resolution ArchViz Presentation Plate"
         onClick={onCaptureArchVizPlate}
         title="Capture High-Resolution ArchViz Presentation Plate (.PNG)"
-        className="inline-flex h-6 items-center gap-1 rounded-lg bg-foreground px-1.5 sm:px-2 text-[11px] font-semibold text-background hover:opacity-90 cursor-pointer"
+        className="inline-flex h-6 items-center gap-1 rounded-none bg-[var(--studio-ink)] px-1.5 sm:px-2 text-[11px] font-semibold text-[var(--studio-bg)] hover:opacity-90 cursor-pointer"
       >
         <Camera className="h-3.5 w-3.5" />
         <span className="hidden sm:inline">ArchViz Plate</span>

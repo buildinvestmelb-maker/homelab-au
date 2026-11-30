@@ -39,6 +39,7 @@ interface ExportsAndHistoryPanelProps {
   report: ComplianceReport;
   savedProjects: SavedHomeProject[];
   loadingProjects: boolean;
+  isGuest?: boolean;
   onOpenProject: (project: SavedHomeProject) => void;
   onDeleteProject: (projectId: string) => Promise<void>;
   onOpenCompanion: (app: 'cutsheet-au' | 'enviro-sim-au' | 'feaso-os' | 'formgen-au') => void;
@@ -55,6 +56,7 @@ export function ExportsAndHistoryPanel({
   report,
   savedProjects,
   loadingProjects,
+  isGuest = false,
   onOpenProject,
   onDeleteProject,
   onOpenCompanion,
@@ -80,9 +82,13 @@ export function ExportsAndHistoryPanel({
     const url = `${window.location.origin}${window.location.pathname}?project=${encodeURIComponent(id)}`;
     try {
       await navigator.clipboard.writeText(url);
-      setToast('Private project link copied. Only your signed-in account can open it.');
+      setToast(
+        isGuest
+          ? 'Local studio link copied. Available only on this device unless synced to a private account.'
+          : 'Private project link copied. Only your signed-in account can open it.',
+      );
     } catch {
-      setToast(`Private URL: ?project=${id}`);
+      setToast(`Project URL: ?project=${id}`);
     }
   };
 
@@ -91,7 +97,7 @@ export function ExportsAndHistoryPanel({
     setDeletingId(id);
     try {
       await onDeleteProject(id);
-      setToast('Project deleted from your private vault.');
+      setToast('Project deleted from saved designs.');
     } finally {
       setDeletingId(null);
     }
@@ -102,7 +108,7 @@ export function ExportsAndHistoryPanel({
       {toast && (
         <div
           role="status"
-          className="rounded-lg border px-4 py-2.5 text-xs flex items-center gap-2"
+          className="rounded-none border px-4 py-2.5 text-xs flex items-center gap-2"
           style={{ borderColor: 'var(--studio-ok)', backgroundColor: 'var(--studio-ok-bg)', color: 'var(--studio-ok)' }}
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -111,10 +117,10 @@ export function ExportsAndHistoryPanel({
       )}
 
       {/* Commercial Deliverables Export Suite */}
-      <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-5 space-y-4">
+      <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-[var(--studio-ink)]">
+            <h2 className="font-display text-base font-bold text-[var(--studio-ink)]">
               Commercial Pre-Certification &amp; CAD / BIM Export Pack
             </h2>
             <p className="text-xs text-[var(--studio-ink-muted)]">
@@ -123,10 +129,11 @@ export function ExportsAndHistoryPanel({
             </p>
           </div>
           <span
-            className="px-2.5 py-1 rounded-full text-xs font-mono font-semibold"
+            className="px-2.5 py-1 rounded-none border text-xs font-mono font-semibold"
             style={{
               color: report.readyForSubmission ? 'var(--studio-ok)' : 'var(--studio-warn)',
               backgroundColor: report.readyForSubmission ? 'var(--studio-ok-bg)' : 'var(--studio-warn-bg)',
+              borderColor: report.readyForSubmission ? 'var(--studio-ok)' : 'var(--studio-warn)',
             }}
           >
             {report.readyForSubmission
@@ -136,13 +143,13 @@ export function ExportsAndHistoryPanel({
         </div>
 
         {/* Flagship 4-Sheet Landscape A3 Council / DAP Drawing Set Banner */}
-        <div className="rounded-xl border border-[var(--studio-accent)] bg-[var(--studio-surface-2)] p-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-none border border-[var(--studio-accent)] bg-[var(--studio-surface-2)] p-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3 max-w-2xl">
-            <div className="w-10 h-10 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-none bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] flex items-center justify-center shrink-0">
               <MapIcon className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-sm font-semibold text-[var(--studio-ink)]">
+              <div className="font-display text-sm font-bold text-[var(--studio-ink)]">
                 Full 4-Sheet Landscape A3 Council / DAP Drawing Set (.PDF)
               </div>
               <p className="text-xs text-[var(--studio-ink-muted)] mt-0.5">
@@ -163,7 +170,7 @@ export function ExportsAndHistoryPanel({
                 downloadCouncilA3DrawingSetPdf(projectName, lot, estate, scene, metrics, report);
               })
             }
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] text-xs font-semibold hover:opacity-90 disabled:opacity-60 cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-none bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] text-[var(--studio-accent-ink)] text-xs font-semibold disabled:opacity-60 cursor-pointer shrink-0"
           >
             <Download className="w-4 h-4" />
             {exportBusy === 'a3pdf' ? 'Building A3 Set...' : 'Download 4-Sheet A3 .PDF'}
@@ -179,10 +186,10 @@ export function ExportsAndHistoryPanel({
                 exportCompliancePdfPack(projectName, lot, estate, design, report),
               )
             }
-            className="rounded-xl border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] hover:border-[var(--studio-accent)] disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
+            className="rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] hover:border-[var(--studio-accent)] disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
           >
             <FileText className="w-5 h-5 text-[var(--studio-accent)]" />
-            <div className="text-sm font-semibold text-[var(--studio-ink)]">DAP &amp; NCC PDF Report</div>
+            <div className="font-display text-sm font-bold text-[var(--studio-ink)]">DAP &amp; NCC PDF Report</div>
             <p className="text-xs text-[var(--studio-ink-muted)]">
               A4 Gate 1 + Gate 2 clause scorecard, vector plan, room areas, provenance &amp; disclaimer.
             </p>
@@ -200,10 +207,10 @@ export function ExportsAndHistoryPanel({
                 downloadDxfFile(projectName, lot, design, report),
               )
             }
-            className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-canvas)] hover:border-[var(--studio-border-strong)] disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
+            className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-canvas)] hover:border-[var(--studio-border-strong)] disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
           >
             <FileCode2 className="w-5 h-5 text-[var(--studio-ok)]" />
-            <div className="text-sm font-semibold text-[var(--studio-ink)]">Layered AutoCAD .DXF</div>
+            <div className="font-display text-sm font-bold text-[var(--studio-ink)]">Layered AutoCAD .DXF</div>
             <p className="text-xs text-[var(--studio-ink-muted)]">
               Metric CAD layers: LOT_BOUNDARY, SETBACKS, EASEMENTS, WALLS, ROOMS, GARAGE.
             </p>
@@ -221,10 +228,10 @@ export function ExportsAndHistoryPanel({
                 downloadIfc4File(projectName, lot, estate, design),
               )
             }
-            className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-canvas)] hover:border-[var(--studio-border-strong)] disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
+            className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-canvas)] hover:border-[var(--studio-border-strong)] disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
           >
             <Layers className="w-5 h-5 text-[var(--studio-warn)]" />
-            <div className="text-sm font-semibold text-[var(--studio-ink)]">OpenBIM .IFC4</div>
+            <div className="font-display text-sm font-bold text-[var(--studio-ink)]">OpenBIM .IFC4</div>
             <p className="text-xs text-[var(--studio-ink-muted)]">
               ISO-10303-21 IfcSite, IfcBuilding, IfcSlab, IfcWall, IfcDoor &amp; IfcSpace.
             </p>
@@ -242,10 +249,10 @@ export function ExportsAndHistoryPanel({
                 downloadAreaCostCsv(projectName, lot, estate, design, report),
               )
             }
-            className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-canvas)] hover:border-[var(--studio-border-strong)] disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
+            className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-canvas)] hover:border-[var(--studio-border-strong)] disabled:opacity-60 p-4 text-left space-y-2 cursor-pointer"
           >
             <FileSpreadsheet className="w-5 h-5 text-[var(--studio-ink-muted)]" />
-            <div className="text-sm font-semibold text-[var(--studio-ink)]">Area &amp; Cost .CSV</div>
+            <div className="font-display text-sm font-bold text-[var(--studio-ink)]">Area &amp; Cost .CSV</div>
             <p className="text-xs text-[var(--studio-ink-muted)]">
               Room schedule ({report.australianSquares} sq) &amp; AUD $
               {report.estimatedBuildCostAud.toLocaleString('en-AU')} allowance.
@@ -259,15 +266,15 @@ export function ExportsAndHistoryPanel({
 
         {/* devaware-os Companion Suite Handoffs */}
         <div className="pt-3 border-t border-[var(--studio-border)] flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-[var(--studio-ink-muted)]">
-            Connected devaware-os Suite Handoffs:
+          <span className="font-mono text-[11px] text-[var(--studio-ink-muted)]">
+            Connected Development Awareness. Lab Handoffs:
           </span>
           <div className="flex flex-wrap gap-2">
             {(
               [
-                ['cutsheet-au', 'Map Lab. DA (Terrain & Cadastre)'],
-                ['enviro-sim-au', 'EnviroSim AU (Solar / BAL / Acoustics)'],
-                ['feaso-os', 'Feaso OS (House & Land RLV)'],
+                ['cutsheet-au', 'CutSheet.lab (Terrain & Cadastre)'],
+                ['enviro-sim-au', 'EnviroSim (Solar / BAL / Acoustics)'],
+                ['feaso-os', 'Feaso.lab (House & Land RLV)'],
               ] as const
             ).map(([appId, label]) => (
               <button
@@ -277,7 +284,7 @@ export function ExportsAndHistoryPanel({
                   onOpenCompanion(appId);
                   setToast(`Sent live design patch to ${label} over @devaware/os-bridge.`);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] hover:bg-[var(--studio-surface-2)] text-xs text-[var(--studio-ink)] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] hover:bg-[var(--studio-surface-2)] text-xs text-[var(--studio-ink)] cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
                 {label}
@@ -286,20 +293,22 @@ export function ExportsAndHistoryPanel({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-2)] p-3 text-[11px] text-[var(--studio-ink-muted)] leading-relaxed">
+        <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface-2)] p-3 text-[11px] text-[var(--studio-ink-muted)] leading-relaxed">
           {PRE_CERTIFICATION_DISCLAIMER}
         </div>
       </div>
 
-      {/* Private Saved Project History */}
-      <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-5 space-y-4">
+      {/* Saved Project History */}
+      <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-[var(--studio-ink)]">
-              Your Private Saved Home Designs
+            <h2 className="font-display text-base font-bold text-[var(--studio-ink)]">
+              {isGuest ? 'Saved Home Designs (Local Studio)' : 'Your Private Saved Home Designs'}
             </h2>
             <p className="text-xs text-[var(--studio-ink-muted)]">
-              Strictly isolated to your signed-in account. Direct links are blocked for other users.
+              {isGuest
+                ? 'Saved automatically in local browser storage on this device. Use Cloud Sync in the header to sign in for private account-isolated storage.'
+                : 'Strictly isolated to your signed-in account. Direct links are blocked for other users.'}
             </p>
           </div>
           <span className="text-xs font-mono text-[var(--studio-ink-muted)]">
@@ -308,15 +317,15 @@ export function ExportsAndHistoryPanel({
         </div>
 
         {loadingProjects ? (
-          <p className="text-xs text-[var(--studio-ink-muted)] py-6 text-center">
-            Loading your private projects...
+          <p className="text-xs text-[var(--studio-ink-muted)] py-6 text-center font-mono">
+            Loading saved designs...
           </p>
         ) : savedProjects.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] p-8 text-center space-y-1">
-            <p className="text-sm font-medium text-[var(--studio-ink)]">No saved designs yet</p>
+          <div className="rounded-none border border-dashed border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] p-8 text-center space-y-1">
+            <p className="text-sm font-medium text-[var(--studio-ink)]">No saved designs yet.</p>
             <p className="text-xs text-[var(--studio-ink-muted)]">
-              Click <strong>Save Design</strong> in the studio header to persist your walls,
-              openings, estate guidelines, and schedules.
+              Click <strong>Save Design</strong> in the studio header to record a named snapshot of
+              your walls, openings, estate guidelines, and schedules.
             </p>
           </div>
         ) : (
@@ -326,7 +335,7 @@ export function ExportsAndHistoryPanel({
               return (
                 <div
                   key={proj.id}
-                  className={`rounded-xl border p-4 space-y-3 ${
+                  className={`rounded-none border p-4 space-y-3 ${
                     isCurrent
                       ? 'border-[var(--studio-accent)] bg-[var(--studio-surface-2)]'
                       : 'border-[var(--studio-border)] bg-[var(--studio-canvas)]'
@@ -334,16 +343,16 @@ export function ExportsAndHistoryPanel({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="text-sm font-semibold text-[var(--studio-ink)] truncate">
+                      <h3 className="font-display text-sm font-bold text-[var(--studio-ink)] truncate">
                         {proj.name}
                       </h3>
                       <p className="text-xs text-[var(--studio-ink-muted)] truncate">
-                        {proj.estate.estateName} · {proj.lot.state} · {proj.lot.widthM}m ×{' '}
-                        {proj.lot.depthM}m
+                        {proj.estate.estateName} · {proj.lot.state} · {proj.lot.widthM} m ×{' '}
+                        {proj.lot.depthM} m
                       </p>
                     </div>
                     <span
-                      className="px-2 py-0.5 rounded-full text-[11px] font-mono shrink-0 font-semibold"
+                      className="px-2 py-0.5 rounded-none border text-[11px] font-mono shrink-0 font-semibold"
                       style={{
                         color:
                           proj.complianceSummary.gate1Passed && proj.complianceSummary.gate2Passed
@@ -353,6 +362,10 @@ export function ExportsAndHistoryPanel({
                           proj.complianceSummary.gate1Passed && proj.complianceSummary.gate2Passed
                             ? 'var(--studio-ok-bg)'
                             : 'var(--studio-warn-bg)',
+                        borderColor:
+                          proj.complianceSummary.gate1Passed && proj.complianceSummary.gate2Passed
+                            ? 'var(--studio-ok)'
+                            : 'var(--studio-warn)',
                       }}
                     >
                       {proj.complianceSummary.overallScorePct}%
@@ -376,7 +389,7 @@ export function ExportsAndHistoryPanel({
                     <button
                       type="button"
                       onClick={() => onOpenProject(proj)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--studio-ink)] text-[var(--studio-surface)] font-semibold text-xs cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-[var(--studio-ink)] text-[var(--studio-bg)] font-semibold text-xs cursor-pointer"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
                       Open
@@ -384,16 +397,16 @@ export function ExportsAndHistoryPanel({
                     <button
                       type="button"
                       onClick={() => void copyDirectLink(proj.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--studio-border-strong)] text-[var(--studio-ink)] text-xs cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-[var(--studio-border-strong)] text-[var(--studio-ink)] text-xs cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
-                      Copy Private Link
+                      {isGuest ? 'Copy Local Link' : 'Copy Private Link'}
                     </button>
                     <button
                       type="button"
                       disabled={deletingId === proj.id}
                       onClick={() => void handleDelete(proj.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--studio-border)] text-[var(--studio-err)] hover:bg-[var(--studio-err-bg)] text-xs cursor-pointer ml-auto"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-[var(--studio-border)] text-[var(--studio-err)] hover:bg-[var(--studio-err-bg)] text-xs cursor-pointer ml-auto"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       {deletingId === proj.id ? 'Deleting...' : 'Delete'}

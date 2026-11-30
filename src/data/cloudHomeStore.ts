@@ -1,4 +1,10 @@
-import type { SavedHomeProject } from '../types/homeDesign';
+import type { ArchitecturalScene } from '../types/architecture';
+import type {
+  EstateGuidelineProfile,
+  HomeDesignModel,
+  LotGeometry,
+  SavedHomeProject,
+} from '../types/homeDesign';
 import {
   validateEmailInput,
   validateProjectNameInput,
@@ -10,6 +16,20 @@ export interface HomeLabUserSession {
   displayName: string;
   provider: 'supabase' | 'local-vault';
   accessToken?: string;
+  isGuest?: boolean;
+}
+
+export interface WorkspaceDraftSnapshot {
+  ownerId: string;
+  activeProjectId: string | null;
+  projectName: string;
+  projectNotes: string;
+  lot: LotGeometry;
+  estate: EstateGuidelineProfile;
+  design: HomeDesignModel;
+  scene: ArchitecturalScene;
+  pascalSceneGraph?: unknown;
+  savedAt: string;
 }
 
 const DB_NAME = 'homelab_da_vault_v1';
@@ -17,6 +37,9 @@ const DB_VERSION = 1;
 const STORE_ACCOUNTS = 'accounts';
 const STORE_PROJECTS = 'projects';
 const SESSION_STORAGE_KEY = 'homelab_da_active_session_v1';
+const GUEST_WORKSPACE_ID_KEY = 'homelab_guest_workspace_id_v1';
+const DRAFT_STORAGE_PREFIX = 'homelab_draft_v1:';
+let fallbackGuestId: string | null = null;
 
 interface LocalAccountRecord {
   email: string;
@@ -192,6 +215,77 @@ function persistSession(session: HomeLabUserSession | null): void {
 
 export function signOutUser(): void {
   persistSession(null);
+}
+
+/**
+ * Auto-provisions a stable device-local guest workspace session so visitors can
+ * immediately design, edit, and save in Home.lab without a required login wall.
+ */
+export function getOrCreateGuestSession(): HomeLabUserSession {
+  let guestId = fallbackGuestId;
+  if (typeof window !== 'undefined') {
+    try {
+      const existing = window.localStorage.getItem(GUEST_WORKSPACE_ID_KEY)?.trim();
+      if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+        guestId = existing;
+      } else {
+        guestId = `guest_${randomHex(10)}`;
+        window.localStorage.setItem(GUEST_WORKSPACE_ID_KEY, guestId);
+      }
+    } catch {
+      guestId = guestId ?? `guest_${randomHex(10)}`;
+    }
+  } else {
+    guestId = guestId ?? `guest_${randomHex(10)}`;
+  }
+  fallbackGuestId = guestId;
+  return {
+    userId: guestId,
+    email: 'local@home.lab',
+    displayName: 'Local Studio',
+    provider: 'local-vault',
+    isGuest: true,
+  };
+}
+
+export function saveWorkspaceDraft(
+  ownerId: string,
+  draft: Omit<WorkspaceDraftSnapshot, 'ownerId'>,
+): void {
+  if (typeof window === 'undefined' || !ownerId.trim()) return;
+  try {
+    const payload: WorkspaceDraftSnapshot = {
+      ...draft,
+      ownerId,
+    };
+    window.localStorage.setItem(`${DRAFT_STORAGE_PREFIX}${ownerId}`, JSON.stringify(payload));
+  } catch {
+    // Safe fallback if browser storage quota is exceeded or blocked
+  }
+}
+
+export function loadWorkspaceDraft(ownerId: string): WorkspaceDraftSnapshot | null {
+  if (typeof window === 'undefined' || !ownerId.trim()) return null;
+  try {
+    const raw = window.localStorage.getItem(`${DRAFT_STORAGE_PREFIX}${ownerId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as WorkspaceDraftSnapshot;
+    if (!parsed || parsed.ownerId !== ownerId || !parsed.lot || !parsed.estate || !parsed.scene) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearWorkspaceDraft(ownerId: string): void {
+  if (typeof window === 'undefined' || !ownerId.trim()) return;
+  try {
+    window.localStorage.removeItem(`${DRAFT_STORAGE_PREFIX}${ownerId}`);
+  } catch {
+    // Safe no-op
+  }
 }
 
 export async function signUpAccount(input: {

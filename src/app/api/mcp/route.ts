@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 
 /**
- * Exposes HomeLab. DA + @pascal-app/core MCP integration metadata for AI agents
- * (Claude Code, Cursor, Codex, and local Pascal CLI connectors).
+ * Exposes Home.lab (Development Awareness. Lab) + @pascal-app/core MCP integration metadata
+ * for AI agents (Claude Code, Cursor, Codex, and local Pascal CLI connectors).
  */
 export async function GET(): Promise<NextResponse> {
   return NextResponse.json(
     {
-      name: 'HomeLab. DA (Pascal Editor Foundation)',
+      name: 'Home.lab — Development Awareness. Lab (Pascal Editor Foundation)',
       version: '5.0.0',
       sceneSchema: '@pascal-app/core@1.1.6',
       capabilities: [

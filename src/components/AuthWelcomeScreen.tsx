@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Compass, Lock, ShieldCheck } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { CheckCircle2, Lock, X } from 'lucide-react';
 import {
   isSupabaseCloudConfigured,
   signInAccount,
@@ -9,14 +9,16 @@ import {
 
 interface AuthWelcomeScreenProps {
   onAuthenticated: (session: HomeLabUserSession) => void;
+  onClose?: () => void;
   accessDeniedNotice?: string | null;
 }
 
 export function AuthWelcomeScreen({
   onAuthenticated,
+  onClose,
   accessDeniedNotice,
 }: AuthWelcomeScreenProps) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signup');
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,6 +26,15 @@ export function AuthWelcomeScreen({
   const [submitting, setSubmitting] = useState(false);
 
   const cloudMode = isSupabaseCloudConfigured();
+
+  useEffect(() => {
+    if (!onClose) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -48,201 +59,209 @@ export function AuthWelcomeScreen({
   };
 
   return (
-    <div className="min-h-screen drafting-paper-grid text-[var(--studio-ink)] flex flex-col justify-between px-4 py-8 sm:px-8">
-      <div className="max-w-5xl w-full mx-auto my-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-        {/* Left: Considered Architectural Manifesto */}
-        <div className="lg:col-span-7 space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] text-xs font-mono text-[var(--studio-ink-muted)]">
-            <Compass className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
-            <span>HomeLab. DA · Australian Residential &amp; Townhome CAD Studio</span>
-          </div>
+    <div
+      aria-label="Home.lab Cloud Sync and Account Sign In"
+      aria-modal="true"
+      className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      onClick={(e) => {
+        if (onClose && e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+    >
+      <div className="relative w-full max-w-md border border-[var(--studio-border-strong)] bg-[var(--studio-bg)] p-2 my-auto">
+        <span className="absolute -top-2 left-4 bg-[var(--studio-bg)] px-2 font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--studio-ink-soft)]">
+          H-SYNC · Cloud Sync
+        </span>
 
-          <div className="space-y-3">
-            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--studio-ink)] leading-[1.15]">
-              From studio concept to code-verified home &amp; townhome documentation.
-            </h1>
-            <p className="text-sm sm:text-base text-[var(--studio-ink-muted)] leading-relaxed max-w-xl">
-              Built for the entire residential design lifecycle — from Year 1 concept massing and
-              freehand wall drafting to 30-year principal multi-townhome delivery, PBR rendering,
-              NCC 2022 compliance, and live Australian estate DAP covenants.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-            <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-1">
-              <div className="text-[11px] font-mono text-[var(--studio-accent)] font-semibold">
-                01 · FREE CAD DESIGN
+        <div className="border border-[var(--studio-border)] bg-[var(--studio-surface)] p-5 sm:p-6 space-y-5 text-[var(--studio-ink)]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2.5">
+                <svg
+                  aria-hidden="true"
+                  className="w-6 h-6 shrink-0 text-[var(--studio-ink)]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="butt"
+                  strokeLinejoin="miter"
+                  strokeWidth="1.6"
+                  viewBox="0 0 24 24"
+                >
+                  <path d="M2.5 8H21.5" />
+                  <path d="M5.8 19.9L12 8.25L18.2 19.9" />
+                </svg>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-display font-bold text-base tracking-[-0.02em] text-[var(--studio-ink)]">
+                    Home.lab
+                  </span>
+                  <span className="font-mono text-[10px] tracking-[0.04em] text-[var(--studio-ink-soft)]">
+                    Development Awareness. Lab
+                  </span>
+                </div>
               </div>
-              <div className="text-sm font-semibold">Draw Walls &amp; Cut Openings</div>
-              <p className="text-xs text-[var(--studio-ink-muted)]">
-                Sketch homes or FRL 60/60/60 townhome rows on real paper grid with live elevations
-                &amp; section A–A’.
+              <h2 className="font-display text-lg font-bold tracking-[-0.03em] text-[var(--studio-ink)]">
+                Optional account sync.
+              </h2>
+              <p className="text-xs text-[var(--studio-ink-muted)] leading-relaxed">
+                Your studio work already saves automatically on this device. Sign in or create an
+                account for private account-isolated storage and cross-device sync.
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-1">
-              <div className="text-[11px] font-mono text-[var(--studio-accent)] font-semibold">
-                02 · STUDIO 3D RENDERS
-              </div>
-              <div className="text-sm font-semibold">PBR Daylight, Dusk &amp; Clay</div>
-              <p className="text-xs text-[var(--studio-ink-muted)]">
-                Procedural brick, timber &amp; Colorbond finishes with Australian solstice sun
-                studies and PNG capture.
-              </p>
-            </div>
-            <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-1">
-              <div className="text-[11px] font-mono text-[var(--studio-accent)] font-semibold">
-                03 · CODES &amp; ESTATES
-              </div>
-              <div className="text-sm font-semibold">8-State NCC &amp; DAP Gate</div>
-              <p className="text-xs text-[var(--studio-ink-muted)]">
-                Select trading estates or upload guideline PDFs to enforce covenants, ResCode, and
-                elemental QS costs.
-              </p>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--studio-ink-muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[var(--studio-ok)]" />
-              Strict Private Per-Account Vault
-            </span>
-            <span className="font-mono text-[11px]">
-              DXF · DWG · IFC4 · PDF · devaware-os Bridge
-            </span>
-          </div>
-        </div>
-
-        {/* Right: Clean Architectural Sign-In Card */}
-        <div className="lg:col-span-5">
-          <div className="rounded-2xl border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] p-6 shadow-sm space-y-5">
-            {accessDeniedNotice && (
-              <div
-                role="alert"
-                className="rounded-lg border border-[var(--studio-warn)] bg-[var(--studio-warn-bg)] px-3 py-2.5 text-xs text-[var(--studio-ink)] flex items-start gap-2"
+            {onClose && (
+              <button
+                aria-label="Close Cloud Sync dialog"
+                className="h-8 w-8 shrink-0 border border-[var(--studio-border)] bg-transparent text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] hover:border-[var(--studio-border-strong)] flex items-center justify-center cursor-pointer"
+                onClick={onClose}
+                type="button"
               >
-                <Lock className="w-4 h-4 shrink-0 mt-0.5 text-[var(--studio-warn)]" />
-                <span>{accessDeniedNotice}</span>
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {accessDeniedNotice && (
+            <div
+              className="border border-[var(--studio-warn)] bg-[var(--studio-warn-bg)] px-3 py-2.5 text-xs text-[var(--studio-ink)] flex items-start gap-2"
+              role="alert"
+            >
+              <Lock className="w-4 h-4 shrink-0 mt-0.5 text-[var(--studio-warn)]" />
+              <span>{accessDeniedNotice}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 border border-[var(--studio-border)] bg-[var(--studio-surface-2)] text-xs font-mono uppercase tracking-[0.04em]">
+            <button
+              className={`py-2 cursor-pointer border-r border-[var(--studio-border)] ${
+                mode === 'signin'
+                  ? 'bg-[var(--studio-ink)] text-[var(--studio-bg)] font-semibold'
+                  : 'text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]'
+              }`}
+              onClick={() => {
+                setMode('signin');
+                setError(null);
+              }}
+              type="button"
+            >
+              Sign in
+            </button>
+            <button
+              className={`py-2 cursor-pointer ${
+                mode === 'signup'
+                  ? 'bg-[var(--studio-ink)] text-[var(--studio-bg)] font-semibold'
+                  : 'text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]'
+              }`}
+              onClick={() => {
+                setMode('signup');
+                setError(null);
+              }}
+              type="button"
+            >
+              Create account
+            </button>
+          </div>
+
+          <form className="space-y-4" noValidate onSubmit={handleSubmit}>
+            {mode === 'signup' && (
+              <div className="space-y-1.5">
+                <label
+                  className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--studio-ink-soft)]"
+                  htmlFor="auth-name"
+                >
+                  Designer or practice name
+                </label>
+                <input
+                  className="w-full border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-sm text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
+                  id="auth-name"
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="e.g. Atelier Melbourne"
+                  required
+                  type="text"
+                  value={displayName}
+                />
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--studio-surface-2)] border border-[var(--studio-border)] text-xs font-medium">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('signup');
-                  setError(null);
-                }}
-                className={`py-2 rounded-md cursor-pointer ${
-                  mode === 'signup'
-                    ? 'bg-[var(--studio-surface)] text-[var(--studio-ink)] font-semibold shadow-xs'
-                    : 'text-[var(--studio-ink-muted)]'
-                }`}
+            <div className="space-y-1.5">
+              <label
+                className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--studio-ink-soft)]"
+                htmlFor="auth-email"
               >
-                Create Account
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('signin');
-                  setError(null);
-                }}
-                className={`py-2 rounded-md cursor-pointer ${
-                  mode === 'signin'
-                    ? 'bg-[var(--studio-surface)] text-[var(--studio-ink)] font-semibold shadow-xs'
-                    : 'text-[var(--studio-ink-muted)]'
-                }`}
-              >
-                Sign In
-              </button>
+                Email address
+              </label>
+              <input
+                className="w-full border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-sm text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
+                id="auth-email"
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="architect@practice.com.au"
+                required
+                type="email"
+                value={email}
+              />
             </div>
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
-              {mode === 'signup' && (
-                <div className="space-y-1.5">
-                  <label htmlFor="auth-name" className="block text-xs font-medium text-[var(--studio-ink)]">
-                    Designer or Practice Name
-                  </label>
-                  <input
-                    id="auth-name"
-                    type="text"
-                    required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="e.g. Atelier Melbourne"
-                    className="w-full rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2.5 text-sm text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
-                  />
-                </div>
-              )}
+            <div className="space-y-1.5">
+              <label
+                className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--studio-ink-soft)]"
+                htmlFor="auth-password"
+              >
+                Password
+              </label>
+              <input
+                className="w-full border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-sm text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
+                id="auth-password"
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === 'signup' ? 'At least 6 characters' : 'Enter your password'}
+                required
+                type="password"
+                value={password}
+              />
+            </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="auth-email" className="block text-xs font-medium text-[var(--studio-ink)]">
-                  Email Address
-                </label>
-                <input
-                  id="auth-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="architect@practice.com.au"
-                  className="w-full rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2.5 text-sm text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
-                />
+            {error && (
+              <div
+                className="border border-[var(--studio-err)] bg-[var(--studio-err-bg)] px-3 py-2 text-xs text-[var(--studio-err)]"
+                role="alert"
+              >
+                {error}
               </div>
+            )}
 
-              <div className="space-y-1.5">
-                <label htmlFor="auth-password" className="block text-xs font-medium text-[var(--studio-ink)]">
-                  Password
-                </label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'signup' ? 'At least 6 characters' : 'Enter your password'}
-                  className="w-full rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2.5 text-sm text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
-                />
-              </div>
-
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-[var(--studio-err)] bg-[var(--studio-err-bg)] px-3 py-2 text-xs text-[var(--studio-err)]"
-                >
-                  {error}
-                </div>
-              )}
-
+            <div className="flex items-center gap-2 pt-1">
               <button
-                type="submit"
+                className="flex-1 min-h-[40px] bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] disabled:opacity-60 text-[var(--studio-accent-ink)] font-semibold text-xs uppercase font-mono tracking-[0.04em] cursor-pointer"
                 disabled={submitting}
-                className="w-full min-h-[44px] rounded-lg bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] disabled:opacity-60 text-[var(--studio-accent-ink)] font-semibold text-sm cursor-pointer"
+                type="submit"
               >
                 {submitting
                   ? mode === 'signup'
-                    ? 'Preparing drafting table...'
+                    ? 'Creating account...'
                     : 'Signing in...'
                   : mode === 'signup'
-                    ? 'Open Private Drafting Studio'
-                    : 'Sign In to Studio'}
+                    ? 'Create private account'
+                    : 'Sign in'}
               </button>
-            </form>
-
-            <div className="pt-3 border-t border-[var(--studio-border)] flex items-center justify-between text-[11px] text-[var(--studio-ink-muted)]">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--studio-ok)]" />
-                {cloudMode ? 'Supabase Cloud Auth + RLS Active' : 'Private Persistent Vault Active'}
-              </span>
-              <span className="font-mono">AU · Metric</span>
+              {onClose && (
+                <button
+                  className="min-h-[40px] px-3.5 border border-[var(--studio-border-strong)] bg-transparent text-xs text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] cursor-pointer"
+                  onClick={onClose}
+                  type="button"
+                >
+                  Stay local
+                </button>
+              )}
             </div>
+          </form>
+
+          <div className="pt-3 border-t border-[var(--studio-border)] flex items-center justify-between text-[10px] font-mono text-[var(--studio-ink-soft)]">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[var(--studio-ok)]" />
+              {cloudMode ? 'Supabase Cloud Auth + RLS' : 'Local Salted Vault'}
+            </span>
+            <span>AU · METRIC</span>
           </div>
         </div>
       </div>
-
-      <footer className="max-w-5xl w-full mx-auto pt-8 text-center text-xs text-[var(--studio-ink-soft)]">
-        HomeLab. DA — Commercial residential &amp; townhome pre-certification studio across all 8
-        Australian jurisdictions.
-      </footer>
     </div>
   );
 }

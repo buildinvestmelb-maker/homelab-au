@@ -53,20 +53,23 @@ export function ElevationsAndSectionView({
   scene,
   report,
   theme,
-  projectName = 'HomeLab. DA Residence',
+  projectName = 'Home.lab Residence',
   estate,
   onExportA3Set,
 }: ElevationsAndSectionViewProps) {
   const [sheet, setSheet] = useState<DrawingSheet>('street-elevation');
   const isPaper = theme === 'paper';
-  const ink = isPaper ? '#18181b' : '#f4f3ef';
-  const muted = isPaper ? '#57534e' : '#a8a6a1';
-  const accent = isPaper ? '#c2512d' : '#d96b43';
-  const fillWall = isPaper ? '#f4f1ea' : '#24272c';
-  const fillTimber = isPaper ? '#e9dccb' : '#3d3024';
-  const fillRoof = isPaper ? '#d8d4ca' : '#353941';
-  const fillCut = isPaper ? '#22211f' : '#e4e2dc';
-  const shadowFill = isPaper ? 'rgba(24,24,27,0.13)' : 'rgba(0,0,0,0.38)';
+  const ink = isPaper ? '#09090B' : '#FAFAFA';
+  const muted = isPaper ? '#484849' : '#A0A0A0';
+  const accent = isPaper ? '#B45309' : '#F5A524';
+  const okColor = isPaper ? '#15803D' : '#22C55E';
+  const errColor = isPaper ? '#B91C1C' : '#EF4444';
+  const envColor = isPaper ? '#484849' : '#A0A0A0';
+  const fillWall = isPaper ? '#F4F4F5' : '#141417';
+  const fillTimber = isPaper ? '#E4E4E7' : '#1C1C20';
+  const fillRoof = isPaper ? '#D4D4D8' : '#27272A';
+  const fillCut = isPaper ? '#09090B' : '#E4E4E7';
+  const shadowFill = isPaper ? 'rgba(9,9,11,0.12)' : 'rgba(0,0,0,0.42)';
 
   const vbW = 860;
   const vbH = 470;
@@ -182,7 +185,7 @@ export function ElevationsAndSectionView({
     13.5,
   );
 
-  // ResCode B17 envelope cross-section path (shown on street/rear elevations and side view!)
+  // ResCode B17 envelope cross-section path (shown on street/rear elevations and side view)
   const b17Profile = getResCodeB17ProfilePoints(
     report.governingSideSetbackM,
     report.governingMaxHeightM,
@@ -210,7 +213,7 @@ export function ElevationsAndSectionView({
   const uMax = sheet === 'side-b17' ? uBox?.maxY ?? 0 : uBox?.maxX ?? 0;
 
   return (
-    <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] overflow-hidden flex flex-col">
+    <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] overflow-hidden flex flex-col">
       {/* Drawing Sheet Selector */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[var(--studio-border)] text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -226,10 +229,10 @@ export function ElevationsAndSectionView({
               key={k}
               type="button"
               onClick={() => setSheet(k)}
-              className={`px-3 py-1.5 rounded-lg font-mono text-[11px] font-medium cursor-pointer transition ${
+              className={`px-3 py-1.5 rounded-none font-mono text-[11px] font-medium cursor-pointer transition border ${
                 sheet === k
-                  ? 'bg-[var(--studio-accent)] text-[var(--studio-accent-ink)]'
-                  : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-surface-2)] hover:text-[var(--studio-ink)]'
+                  ? 'border-[var(--studio-accent)] bg-[var(--studio-accent)] text-[var(--studio-accent-ink)]'
+                  : 'border-transparent text-[var(--studio-ink-muted)] hover:bg-[var(--studio-surface-2)] hover:text-[var(--studio-ink)]'
               }`}
             >
               {lbl}
@@ -239,13 +242,13 @@ export function ElevationsAndSectionView({
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="font-mono text-[11px] text-[var(--studio-ink-muted)]">
             Scale 1:100 @ A3 · {scene.roofType.toUpperCase()} {scene.roofPitchDeg}° · Eaves{' '}
-            {scene.eaveOverhangMm}mm
+            {scene.eaveOverhangMm} mm
           </span>
           {onExportA3Set && (
             <button
               type="button"
               onClick={onExportA3Set}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--studio-ink)] text-[var(--studio-surface)] text-[11px] font-semibold hover:opacity-90 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-[var(--studio-ink)] text-[var(--studio-bg)] text-[11px] font-semibold hover:opacity-90 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Export 4-Sheet A3 .PDF
@@ -258,7 +261,7 @@ export function ElevationsAndSectionView({
       <div className="p-4 drafting-paper-grid overflow-x-auto">
         <svg
           viewBox={`0 0 ${vbW} ${vbH}`}
-          className="w-full min-w-[660px] max-h-[540px] bg-[var(--studio-surface)] rounded-lg border border-[var(--studio-border-strong)] shadow-xs"
+          className="w-full min-w-[660px] max-h-[540px] bg-[var(--studio-surface)] rounded-none border border-[var(--studio-border-strong)]"
           role="img"
           aria-label={`Architectural orthographic ${sheet}`}
         >
@@ -289,30 +292,19 @@ export function ElevationsAndSectionView({
             </pattern>
             {/* Glazing Reflection Slash Pattern */}
             <pattern id="el-glass" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-              <rect width="18" height="18" fill={isPaper ? '#ddebf7' : '#243547'} />
-              <line x1="4" y1="0" x2="4" y2="18" stroke="#ffffff" strokeWidth="1.2" opacity={isPaper ? '0.65' : '0.18'} />
-              <line x1="8" y1="0" x2="8" y2="18" stroke="#ffffff" strokeWidth="0.5" opacity={isPaper ? '0.45' : '0.12'} />
+              <rect width="18" height="18" fill={isPaper ? '#E4E4E7' : '#1E1E24'} />
+              <line x1="4" y1="0" x2="4" y2="18" stroke={ink} strokeWidth="1.0" opacity={isPaper ? '0.22' : '0.2'} />
+              <line x1="8" y1="0" x2="8" y2="18" stroke={ink} strokeWidth="0.45" opacity={isPaper ? '0.14' : '0.12'} />
             </pattern>
             {/* Insulation R4.0 Batt Squiggle Pattern for Section Cut */}
             <pattern id="el-batt" width="10" height="8" patternUnits="userSpaceOnUse">
-              <path d="M0 4 Q2.5 0 5 4 T10 4" fill="none" stroke={accent} strokeWidth="0.7" opacity="0.7" />
+              <path d="M0 4 Q2.5 0 5 4 T10 4" fill="none" stroke={accent} strokeWidth="0.7" opacity="0.75" />
             </pattern>
           </defs>
 
           {/* Outer A3 Drawing Sheet Border */}
           <rect x={10} y={10} width={vbW - 20} height={vbH - 20} fill="none" stroke={ink} strokeWidth={1.2} />
           <rect x={14} y={14} width={vbW - 28} height={vbH - 94} fill="none" stroke={muted} strokeWidth={0.5} />
-
-          {/* Subtle Architectural Tree Silhouettes Framing Lot Edges (Elevation Context) */}
-          {sheet !== 'section-aa' && (
-            <g opacity={0.22}>
-              <line x1={toX(0.35)} y1={groundY} x2={toX(0.35)} y2={groundY - 72} stroke={ink} strokeWidth={1.5} />
-              <circle cx={toX(0.35)} cy={groundY - 94} r={24} fill="none" stroke={ink} strokeWidth={1} />
-              <circle cx={toX(0.1)} cy={groundY - 82} r={16} fill="none" stroke={ink} strokeWidth={0.8} />
-              <line x1={toX(spanAxisM - 0.35)} y1={groundY} x2={toX(spanAxisM - 0.35)} y2={groundY - 64} stroke={ink} strokeWidth={1.5} />
-              <circle cx={toX(spanAxisM - 0.35)} cy={groundY - 82} r={20} fill="none" stroke={ink} strokeWidth={1} />
-            </g>
-          )}
 
           {/* Lot Boundary Vertical Title Lines */}
           <line x1={toX(0)} y1={38} x2={toX(0)} y2={groundY + 14} stroke={muted} strokeWidth={0.95} strokeDasharray="7 3 2 3" />
@@ -330,14 +322,14 @@ export function ElevationsAndSectionView({
               <polyline
                 points={b17Polyline}
                 fill="none"
-                stroke={ridgeElev > report.governingMaxHeightM ? '#dc2626' : '#0284c7'}
+                stroke={ridgeElev > report.governingMaxHeightM ? errColor : envColor}
                 strokeWidth={1.15}
                 strokeDasharray="6 3"
               />
               <text
                 x={toX(report.governingSideSetbackM) + 6}
                 y={toY(report.governingMaxHeightM) + 11}
-                fill="#0284c7"
+                fill={envColor}
                 fontSize={7.5}
                 fontFamily="monospace"
                 fontWeight={600}
@@ -353,7 +345,7 @@ export function ElevationsAndSectionView({
             y1={toY(report.governingMaxHeightM)}
             x2={toX(spanAxisM)}
             y2={toY(report.governingMaxHeightM)}
-            stroke={ridgeElev > report.governingMaxHeightM ? '#dc2626' : accent}
+            stroke={ridgeElev > report.governingMaxHeightM ? errColor : accent}
             strokeWidth={1.1}
             strokeDasharray="6 4"
           />
@@ -367,7 +359,7 @@ export function ElevationsAndSectionView({
             <g>
               {sheet === 'section-aa' ? (
                 <>
-                  {/* Waffle Raft Slab with Edge Beams & Footings! */}
+                  {/* Waffle Raft Slab with Edge Beams & Footings */}
                   <path
                     d={`M ${toX(gMin)} ${toY(fflGround)} H ${toX(gMax)} V ${groundY + 8} H ${toX(gMax) - 10} V ${groundY} H ${toX(gMin) + 10} V ${groundY + 8} H ${toX(gMin)} Z`}
                     fill={fillCut}
@@ -405,7 +397,7 @@ export function ElevationsAndSectionView({
                     stroke={ink}
                     strokeWidth={1.6}
                   />
-                  {/* 45-Degree Cast Architectural Eave Shadow across Upper Facade! */}
+                  {/* 45-Degree Cast Architectural Eave Shadow across Upper Facade */}
                   <rect
                     x={toX(gMin)}
                     y={toY(clGround)}
@@ -489,7 +481,7 @@ export function ElevationsAndSectionView({
             </g>
           )}
 
-          {/* Roof Profile with Fascia, Quad Gutter, Rainwater Downpipes & Structural Timber Trusses in Section! */}
+          {/* Roof Profile with Fascia, Quad Gutter, Rainwater Downpipes & Structural Timber Trusses in Section */}
           {(uBox || gBox) &&
             (() => {
               const rMin = scene.storeys === 2 && uBox ? uMin : gMin;
@@ -566,7 +558,7 @@ export function ElevationsAndSectionView({
                       <line x1={toX(rMax) - 3} y1={ey} x2={toX(rMax) - 3} y2={groundY} stroke={ink} strokeWidth={1.3} />
                     </>
                   )}
-                  {/* Structural Timber Roof Truss Webbing inside Cross-Section A-A'! */}
+                  {/* Structural Timber Roof Truss Webbing inside Cross-Section A-A' */}
                   {sheet === 'section-aa' && (
                     <g stroke={muted} strokeWidth={0.9}>
                       <line x1={lx + 10} y1={ey - 4} x2={rx - 10} y2={ey - 4} />
@@ -581,7 +573,7 @@ export function ElevationsAndSectionView({
               );
             })()}
 
-          {/* Section A-A' Structural Cut Walls (Brick Cavity, Studs & Crimson FRL 60/60/60 Party Walls) */}
+          {/* Section A-A' Structural Cut Walls (Brick Cavity, Studs & FRL 60/60/60 Party Walls) */}
           {sheet === 'section-aa' &&
             cutWalls.map((w) => {
               const cx = (w.x1 + w.x2) / 2;
@@ -596,14 +588,14 @@ export function ElevationsAndSectionView({
                     y={toY(baseE + hM + (isParty ? 0.5 : 0))}
                     width={thickPx}
                     height={(hM + (isParty ? 0.5 : 0)) * scaleY}
-                    fill={isParty ? '#b91c1c' : fillCut}
+                    fill={isParty ? errColor : fillCut}
                   />
                   {isParty && (
                     <text
                       x={toX(cx) + thickPx / 2 + 5}
                       y={toY(baseE + hM / 2) + 2}
                       textAnchor="start"
-                      fill="#b91c1c"
+                      fill={errColor}
                       fontSize={7.5}
                       fontFamily="monospace"
                       fontWeight={700}
@@ -643,8 +635,8 @@ export function ElevationsAndSectionView({
                         ? fillRoof
                         : isDoor
                           ? isPaper
-                            ? '#9a643d'
-                            : '#7a4a2a'
+                            ? '#D4D4D8'
+                            : '#3F3F46'
                           : 'url(#el-glass)'
                     }
                     stroke={ink}
@@ -739,20 +731,20 @@ export function ElevationsAndSectionView({
 
           {/* Authentic Australian A3 Architectural Title Block */}
           <g transform={`translate(14, ${vbH - 74})`}>
-            <rect x={0} y={0} width={vbW - 28} height={60} fill={isPaper ? '#faf9f5' : '#1b1d21'} stroke={ink} strokeWidth={1.1} />
+            <rect x={0} y={0} width={vbW - 28} height={60} fill={isPaper ? '#FAFAF9' : '#0A0A0C'} stroke={ink} strokeWidth={1.1} />
             <line x1={275} y1={0} x2={275} y2={60} stroke={ink} strokeWidth={0.8} />
             <line x1={520} y1={0} x2={520} y2={60} stroke={ink} strokeWidth={0.8} />
             <line x1={700} y1={0} x2={700} y2={60} stroke={ink} strokeWidth={0.8} />
 
             {/* Column 1: Studio & Project */}
             <text x={10} y={16} fill={accent} fontSize={8.5} fontFamily="monospace" fontWeight={700}>
-              HOMELAB. DA · ARCHITECTURAL DOCUMENTATION
+              HOME.LAB · DEVELOPMENT AWARENESS. LAB
             </text>
             <text x={10} y={33} fill={ink} fontSize={11} fontWeight={700}>
               {projectName.slice(0, 34)}
             </text>
             <text x={10} y={49} fill={muted} fontSize={8.5} fontFamily="monospace">
-              {estate ? `${estate.estateName} · ${lot.lga}, ${lot.state}` : `${lot.lga}, ${lot.state}`} · {lot.widthM}m × {lot.depthM}m
+              {estate ? `${estate.estateName} · ${lot.lga}, ${lot.state}` : `${lot.lga}, ${lot.state}`} · {lot.widthM} m × {lot.depthM} m
             </text>
 
             {/* Column 2: Drawing Title */}
@@ -773,7 +765,7 @@ export function ElevationsAndSectionView({
             <text
               x={530}
               y={33}
-              fill={report.readyForSubmission ? '#15803d' : accent}
+              fill={report.readyForSubmission ? okColor : accent}
               fontSize={9.5}
               fontFamily="monospace"
               fontWeight={700}

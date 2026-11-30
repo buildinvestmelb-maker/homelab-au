@@ -137,7 +137,7 @@ export function EstateDiscoveryPanel({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-[var(--studio-ink)]">
+          <h2 className="font-display text-base font-bold text-[var(--studio-ink)]">
             Active Trading Projects &amp; Estate Design Guidelines (All 8 States)
           </h2>
           <p className="text-xs text-[var(--studio-ink-muted)]">
@@ -159,7 +159,7 @@ export function EstateDiscoveryPanel({
             type="button"
             disabled={parseBusy}
             onClick={() => pdfInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] disabled:opacity-60 text-[var(--studio-accent-ink)] font-semibold text-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-none bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] disabled:opacity-60 text-[var(--studio-accent-ink)] font-semibold text-xs cursor-pointer"
           >
             <FileUp className="w-4 h-4" />
             {parseBusy ? 'Extracting PDF...' : 'Upload Estate Guideline PDF'}
@@ -167,7 +167,7 @@ export function EstateDiscoveryPanel({
           <button
             type="button"
             onClick={() => setShowCustomParser((v) => !v)}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] hover:bg-[var(--studio-surface-2)] text-[var(--studio-ink)] text-xs font-medium cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] hover:bg-[var(--studio-surface-2)] text-[var(--studio-ink)] text-xs font-medium cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-[var(--studio-accent)]" />
             Paste Covenant Clauses
@@ -178,7 +178,7 @@ export function EstateDiscoveryPanel({
       {feedback && (
         <div
           role={feedback.type === 'err' ? 'alert' : 'status'}
-          className="rounded-lg border px-3 py-2.5 text-xs"
+          className="rounded-none border px-3 py-2.5 text-xs"
           style={{
             borderColor: feedback.type === 'err' ? 'var(--studio-err)' : 'var(--studio-ok)',
             backgroundColor: feedback.type === 'err' ? 'var(--studio-err-bg)' : 'var(--studio-ok-bg)',
@@ -190,9 +190,9 @@ export function EstateDiscoveryPanel({
       )}
 
       {showCustomParser && (
-        <div className="rounded-xl border border-[var(--studio-accent)] bg-[var(--studio-surface)] p-4 space-y-3">
+        <div className="rounded-none border border-[var(--studio-accent)] bg-[var(--studio-surface)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-[var(--studio-ink)]">
+            <h3 className="font-display text-sm font-bold text-[var(--studio-ink)]">
               Extract Design Restrictions from Covenant / DAP Text
             </h3>
             <span className="text-xs font-mono text-[var(--studio-accent)]">Rulebook Parser</span>
@@ -203,13 +203,13 @@ export function EstateDiscoveryPanel({
               value={customEstateName}
               onChange={(e) => setCustomEstateName(e.target.value)}
               placeholder="Estate / Project Name (e.g. Minta Berwick VIC)"
-              className="rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-xs text-[var(--studio-ink)]"
+              className="rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-xs text-[var(--studio-ink)]"
             />
             <select
               value={lot.state}
               onChange={(e) => onChangeState(e.target.value as AustralianState)}
               aria-label="Jurisdiction State for Custom Guidelines"
-              className="rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-xs text-[var(--studio-ink)]"
+              className="rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-xs text-[var(--studio-ink)]"
             >
               {AUSTRALIAN_STATES.map((st) => (
                 <option key={st} value={st}>
@@ -222,21 +222,21 @@ export function EstateDiscoveryPanel({
             rows={4}
             value={pastedText}
             onChange={(e) => setPastedText(e.target.value)}
-            placeholder="Paste estate rules here, e.g.: Minimum 4.5m front setback, 1.0m side setback, garage max 40% of lot frontage and set back 900mm behind front facade, site coverage max 55%, private open space 45 m2, dark roofs prohibited..."
-            className="w-full rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-xs text-[var(--studio-ink)]"
+            placeholder="Paste estate rules here, e.g.: Minimum 4.5 m front setback, 1.0 m side setback, garage max 40% of lot frontage and set back 900 mm behind front facade, site coverage max 55%, private open space 45 m2, dark roofs prohibited..."
+            className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-xs text-[var(--studio-ink)]"
           />
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowCustomParser(false)}
-              className="px-3 py-1.5 rounded-lg border border-[var(--studio-border)] text-xs text-[var(--studio-ink-muted)] cursor-pointer"
+              className="px-3 py-1.5 rounded-none border border-[var(--studio-border)] text-xs text-[var(--studio-ink-muted)] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleParsePastedText}
-              className="px-4 py-1.5 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] font-semibold text-xs cursor-pointer"
+              className="px-4 py-1.5 rounded-none bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] font-semibold text-xs cursor-pointer"
             >
               Extract &amp; Bind to AI Model
             </button>
@@ -253,7 +253,7 @@ export function EstateDiscoveryPanel({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search trading estates by name, suburb, developer, or LGA..."
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] text-xs text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
+            className="w-full pl-9 pr-3 py-2 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] text-xs text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
           />
         </div>
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
@@ -262,10 +262,10 @@ export function EstateDiscoveryPanel({
               key={st}
               type="button"
               onClick={() => setFilterState(st)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-mono cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-none text-xs font-mono cursor-pointer border ${
                 filterState === st
-                  ? 'bg-[var(--studio-ink)] text-[var(--studio-surface)] font-semibold'
-                  : 'bg-[var(--studio-surface)] border border-[var(--studio-border)] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]'
+                  ? 'border-[var(--studio-ink)] bg-[var(--studio-ink)] text-[var(--studio-bg)] font-semibold'
+                  : 'bg-[var(--studio-surface)] border-[var(--studio-border)] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]'
               }`}
             >
               {st}
@@ -281,39 +281,39 @@ export function EstateDiscoveryPanel({
           return (
             <div
               key={est.id}
-              className={`rounded-xl border p-4 flex flex-col justify-between gap-3 ${
+              className={`rounded-none border p-4 flex flex-col justify-between gap-3 ${
                 selected
-                  ? 'border-[var(--studio-accent)] bg-[var(--studio-surface)] shadow-sm'
+                  ? 'border-[var(--studio-accent)] bg-[var(--studio-surface)]'
                   : 'border-[var(--studio-border)] bg-[var(--studio-surface)]'
               }`}
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="px-2 py-0.5 rounded bg-[var(--studio-surface-2)] text-[var(--studio-ink)] font-mono text-[11px] font-semibold">
+                  <span className="px-2 py-0.5 rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface-2)] text-[var(--studio-ink)] font-mono text-[11px] font-semibold">
                     {est.state}
                   </span>
-                  <span className="text-[11px] font-medium" style={{ color: 'var(--studio-ok)' }}>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--studio-ok)' }}>
                     {est.tradingStatus}
                   </span>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-[var(--studio-ink)]">{est.estateName}</h3>
+                  <h3 className="font-display text-sm font-bold text-[var(--studio-ink)]">{est.estateName}</h3>
                   <p className="text-xs text-[var(--studio-ink-muted)] flex items-center gap-1 mt-0.5">
                     <MapPin className="w-3 h-3 shrink-0" />
                     {est.suburb} · {est.developer}
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono text-[var(--studio-ink-muted)] pt-1">
-                  <div className="px-2 py-1 rounded bg-[var(--studio-surface-2)]">
-                    Front &gt;= {est.rules.minFrontSetbackM.toFixed(1)}m
+                  <div className="px-2 py-1 rounded-none bg-[var(--studio-surface-2)]">
+                    Front &gt;= {est.rules.minFrontSetbackM.toFixed(1)} m
                   </div>
-                  <div className="px-2 py-1 rounded bg-[var(--studio-surface-2)]">
+                  <div className="px-2 py-1 rounded-none bg-[var(--studio-surface-2)]">
                     Garage &lt;= {est.rules.maxGarageFrontagePct}%
                   </div>
-                  <div className="px-2 py-1 rounded bg-[var(--studio-surface-2)]">
+                  <div className="px-2 py-1 rounded-none bg-[var(--studio-surface-2)]">
                     Cover &lt;= {est.rules.maxSiteCoveragePct}%
                   </div>
-                  <div className="px-2 py-1 rounded bg-[var(--studio-surface-2)]">
+                  <div className="px-2 py-1 rounded-none bg-[var(--studio-surface-2)]">
                     {est.rules.prohibitDarkRoof ? 'Light Roof Only' : `Pitch >= ${est.rules.minRoofPitchDeg}°`}
                   </div>
                 </div>
@@ -322,10 +322,10 @@ export function EstateDiscoveryPanel({
               <button
                 type="button"
                 onClick={() => onSelectEstate(est)}
-                className={`w-full min-h-[40px] rounded-lg text-xs font-semibold cursor-pointer ${
+                className={`w-full min-h-[40px] rounded-none text-xs font-semibold cursor-pointer ${
                   selected
                     ? 'border border-[var(--studio-ok)] text-[var(--studio-ok)] bg-[var(--studio-ok-bg)]'
-                    : 'bg-[var(--studio-ink)] hover:opacity-90 text-[var(--studio-surface)]'
+                    : 'bg-[var(--studio-ink)] hover:opacity-90 text-[var(--studio-bg)]'
                 }`}
               >
                 {selected ? 'Active in Studio & AI Model' : 'Load Guidelines into Studio'}
@@ -336,12 +336,12 @@ export function EstateDiscoveryPanel({
       </div>
 
       {/* Active Estate Rulebook & Validated Overrides */}
-      <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-4">
+      <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--studio-border)] pb-3">
           <div className="flex items-center gap-2">
             <Sliders className="w-4 h-4 text-[var(--studio-accent)]" />
             <div>
-              <h3 className="text-sm font-semibold text-[var(--studio-ink)]">
+              <h3 className="font-display text-sm font-bold text-[var(--studio-ink)]">
                 Active Rulebook: {activeEstate.estateName} ({activeEstate.state})
               </h3>
               <p className="text-xs text-[var(--studio-ink-muted)]">
@@ -368,7 +368,7 @@ export function EstateDiscoveryPanel({
               onChange={(e) =>
                 updateNumericRule('minFrontSetbackM', e.target.value, 'Min front setback', 1.5, 15, 'm')
               }
-              className="w-full rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
             />
           </label>
           <label className="space-y-1">
@@ -382,7 +382,7 @@ export function EstateDiscoveryPanel({
               onChange={(e) =>
                 updateNumericRule('maxGarageFrontagePct', e.target.value, 'Max garage frontage', 25, 65, '%')
               }
-              className="w-full rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
             />
           </label>
           <label className="space-y-1">
@@ -396,7 +396,7 @@ export function EstateDiscoveryPanel({
               onChange={(e) =>
                 updateNumericRule('maxSiteCoveragePct', e.target.value, 'Max site coverage', 30, 85, '%')
               }
-              className="w-full rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
             />
           </label>
           <label className="space-y-1">
@@ -410,7 +410,7 @@ export function EstateDiscoveryPanel({
               onChange={(e) =>
                 updateNumericRule('minPrivateOpenSpaceSqm', e.target.value, 'Min Private Open Space', 15, 200, 'm²')
               }
-              className="w-full rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
             />
           </label>
           <label className="space-y-1">
@@ -424,7 +424,7 @@ export function EstateDiscoveryPanel({
               onChange={(e) =>
                 updateNumericRule('maxBuildingHeightM', e.target.value, 'Max building height', 5, 12, 'm')
               }
-              className="w-full rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
+              className="w-full rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-2.5 py-2 text-[var(--studio-ink)] font-mono"
             />
           </label>
         </div>
@@ -432,7 +432,7 @@ export function EstateDiscoveryPanel({
         {ruleError && (
           <div
             role="alert"
-            className="rounded-lg border px-3 py-2 text-xs"
+            className="rounded-none border px-3 py-2 text-xs"
             style={{ borderColor: 'var(--studio-err)', backgroundColor: 'var(--studio-err-bg)', color: 'var(--studio-err)' }}
           >
             {ruleError}
@@ -440,12 +440,14 @@ export function EstateDiscoveryPanel({
         )}
 
         <div className="space-y-2">
-          <div className="text-xs font-semibold text-[var(--studio-ink)]">Cited Estate DAP Clauses</div>
+          <div className="font-mono text-[11px] uppercase tracking-[0.06em] font-semibold text-[var(--studio-ink)]">
+            Cited Estate DAP Clauses
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             {activeEstate.rules.clauses.map((c) => (
               <div
                 key={c.code}
-                className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-2)] p-2.5 text-xs space-y-0.5"
+                className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface-2)] p-2.5 text-xs space-y-0.5"
               >
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[var(--studio-accent)] shrink-0" />

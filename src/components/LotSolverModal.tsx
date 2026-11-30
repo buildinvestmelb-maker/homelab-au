@@ -32,7 +32,7 @@ function MiniPlanPreview({
   return (
     <svg
       viewBox={`0 0 ${vbW} ${vbH}`}
-      className="w-full h-36 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] drafting-paper-grid"
+      className="w-full h-36 rounded-none border border-[var(--studio-border)] bg-[var(--studio-bg)] drafting-paper-grid"
       role="img"
       aria-label={`Floor plan schematic for Option ${opt.optionLetter}`}
     >
@@ -70,12 +70,12 @@ function MiniPlanPreview({
           height={sp.depthM * scale}
           fill={
             sp.floorFinish === 'deck'
-              ? 'rgba(180,120,72,0.22)'
+              ? 'rgba(245,165,36,0.14)'
               : sp.category === 'living' || sp.category === 'kitchen'
-                ? 'rgba(194,155,108,0.20)'
+                ? 'rgba(161,161,170,0.16)'
                 : sp.category === 'garage'
-                  ? 'rgba(120,113,108,0.16)'
-                  : 'rgba(148,163,184,0.12)'
+                  ? 'rgba(113,113,122,0.18)'
+                  : 'rgba(161,161,170,0.10)'
           }
         />
       ))}
@@ -87,7 +87,7 @@ function MiniPlanPreview({
           y1={oy + w.y1 * scale}
           x2={ox + w.x2 * scale}
           y2={oy + w.y2 * scale}
-          stroke={w.wallType === 'party-fire-frl60' ? '#b91c1c' : 'var(--studio-ink)'}
+          stroke={w.wallType === 'party-fire-frl60' ? 'var(--studio-err)' : 'var(--studio-ink)'}
           strokeWidth={w.wallType === 'internal-stud' ? 0.9 : 1.7}
           strokeLinecap="square"
         />
@@ -105,24 +105,24 @@ export function LotSolverModal({
 }: LotSolverModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Generative 3-Option Lot & Feasibility Solver"
     >
-      <div className="w-full max-w-5xl rounded-2xl border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] shadow-2xl overflow-hidden my-auto">
+      <div className="w-full max-w-5xl rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] overflow-hidden my-auto">
         {/* Modal Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-[var(--studio-border)] bg-[var(--studio-surface-2)]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[var(--studio-ink)] text-[var(--studio-surface)] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-none bg-[var(--studio-ink)] text-[var(--studio-bg)] flex items-center justify-center shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-[var(--studio-ink)]">
+              <h2 className="font-display text-base font-bold text-[var(--studio-ink)]">
                 Generative Lot Solver · 3 Code-Screened Architectural Options
               </h2>
               <p className="text-xs text-[var(--studio-ink-muted)] font-mono">
-                {estate.estateName} ({lot.state}) · {lot.widthM.toFixed(1)}m × {lot.depthM.toFixed(1)}m (
+                {estate.estateName} ({lot.state}) · {lot.widthM.toFixed(1)} m × {lot.depthM.toFixed(1)} m (
                 {Math.round(lot.widthM * lot.depthM)} m²) · {lot.balRating} · Carved inside ResCode B17 + DAP
               </p>
             </div>
@@ -131,7 +131,7 @@ export function LotSolverModal({
             type="button"
             onClick={onClose}
             aria-label="Close lot solver"
-            className="p-2 rounded-lg border border-[var(--studio-border)] text-[var(--studio-ink)] hover:bg-[var(--studio-surface)] cursor-pointer"
+            className="p-2 rounded-none border border-[var(--studio-border)] text-[var(--studio-ink)] hover:bg-[var(--studio-surface)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -142,23 +142,23 @@ export function LotSolverModal({
           {options.map((opt) => (
             <div
               key={opt.id}
-              className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 flex flex-col justify-between gap-3 hover:border-[var(--studio-accent)] transition"
+              className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 flex flex-col justify-between gap-3 hover:border-[var(--studio-accent)] transition"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--studio-surface-2)] border border-[var(--studio-border)] font-mono text-[10px] font-bold text-[var(--studio-accent)]">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-none bg-[var(--studio-surface-2)] border border-[var(--studio-border)] font-mono text-[10px] font-bold text-[var(--studio-accent)]">
                       OPTION {opt.optionLetter} · {opt.strategyBadge.toUpperCase()}
                     </span>
-                    <h3 className="text-sm font-semibold text-[var(--studio-ink)] mt-1.5">
+                    <h3 className="font-display text-sm font-bold text-[var(--studio-ink)] mt-1.5">
                       {opt.title}
                     </h3>
                   </div>
                   <span
-                    className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
+                    className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-none border text-[10px] font-mono font-semibold ${
                       opt.report.readyForSubmission
-                        ? 'bg-[var(--studio-ok-bg)] text-[var(--studio-ok)]'
-                        : 'bg-[var(--studio-warn-bg)] text-[var(--studio-warn)]'
+                        ? 'border-[var(--studio-ok)] bg-[var(--studio-ok-bg)] text-[var(--studio-ok)]'
+                        : 'border-[var(--studio-warn)] bg-[var(--studio-warn-bg)] text-[var(--studio-warn)]'
                     }`}
                   >
                     <CheckCircle2 className="w-3 h-3" />
@@ -209,7 +209,7 @@ export function LotSolverModal({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[10px] font-mono text-[var(--studio-ink-muted)] bg-[var(--studio-surface-2)] rounded-lg px-2.5 py-1.5">
+                <div className="flex items-center justify-between text-[10px] font-mono text-[var(--studio-ink-muted)] bg-[var(--studio-surface-2)] rounded-none px-2.5 py-1.5">
                   <span className="inline-flex items-center gap-1">
                     <Compass className="w-3 h-3 text-[var(--studio-accent)]" />
                     {opt.solarScoreLabel}
@@ -224,7 +224,7 @@ export function LotSolverModal({
               <button
                 type="button"
                 onClick={() => onApplyOption(opt)}
-                className="w-full py-2.5 px-3 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] text-xs font-semibold hover:opacity-90 transition cursor-pointer"
+                className="w-full py-2.5 px-3 rounded-none bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] text-[var(--studio-accent-ink)] text-xs font-semibold transition cursor-pointer"
               >
                 Load Option {opt.optionLetter} into 2D/3D Studio
               </button>

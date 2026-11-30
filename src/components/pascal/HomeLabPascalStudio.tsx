@@ -12,12 +12,11 @@ import { useViewer } from '@pascal-app/viewer';
 import {
   Building2,
   CheckCircle2,
-  Compass,
+  Cloud,
   Download,
   Hammer,
   Layers,
   LogOut,
-  Moon,
   Package,
   Palette,
   Save,
@@ -25,7 +24,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
-  Sun,
   X,
 } from 'lucide-react';
 import {
@@ -40,11 +38,15 @@ import { getMga2020FromLng } from '../../bridge/types';
 import { useOSBridge } from '../../bridge/useOSBridge';
 import {
   type HomeLabUserSession,
+  clearWorkspaceDraft,
   deleteUserProject,
+  getOrCreateGuestSession,
   getPrivateProjectById,
   listUserProjects,
   loadActiveSession,
+  loadWorkspaceDraft,
   saveUserProjectIdempotent,
+  saveWorkspaceDraft,
   signOutUser,
 } from '../../data/cloudHomeStore';
 import {
@@ -168,16 +170,28 @@ function getLivePascalGraph(): SceneGraph {
   };
 }
 
+function readInitialStudioTheme(): StudioTheme {
+  if (typeof window === 'undefined') return 'graphite';
+  try {
+    return window.localStorage.getItem('da-f-theme') === 'light' ? 'paper' : 'graphite';
+  } catch {
+    return 'graphite';
+  }
+}
+
 export function HomeLabPascalStudio() {
-  const [session, setSession] = useState<HomeLabUserSession | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [session, setSession] = useState<HomeLabUserSession>(
+    () => loadActiveSession() ?? getOrCreateGuestSession(),
+  );
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  const [studioTheme, setStudioTheme] = useState<StudioTheme>('paper');
+  const [studioTheme, setStudioTheme] = useState<StudioTheme>(() => readInitialStudioTheme());
   const [lifecycleStage, setLifecycleStage] = useState<LifecycleStage>('design-dev');
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('studio');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => readTabFromUrl());
   const [showB17Prism, setShowB17Prism] = useState(false);
   const [overlaySyncTick, setOverlaySyncTick] = useState(0);
+  const [draftTick, setDraftTick] = useState(0);
   const [solverOpen, setSolverOpen] = useState(false);
 
   const [projectName, setProjectName] = useState('Woodlea Pavilion Residence — Lot 4218');
@@ -215,7 +229,7 @@ export function HomeLabPascalStudio() {
       id: 'welcome-v5',
       role: 'assistant',
       content:
-        'HomeLab. DA V5 is running on @pascal-app/editor (2D/3D WebGPU/WebGL BIM). Use Pascal Build tools to draw walls, doors, windows, slabs, or roofs — Gate 1 (Estate DAP) and Gate 2 (NCC 2022 + State Siting) recalculate live.',
+        'Home.lab is running on @pascal-app/editor (2D/3D WebGPU/WebGL BIM). Use Pascal Build tools to draw walls, doors, windows, slabs, or roofs — Gate 1 (Estate DAP) and Gate 2 (NCC 2022 + State Siting) recalculate live.',
       timestamp: new Date().toISOString(),
       provider: 'deterministic-solver',
     },
@@ -229,6 +243,8 @@ export function HomeLabPascalStudio() {
 
   const savingRef = useRef(false);
   const syncingToPascalRef = useRef(false);
+  const workspaceHydratedRef = useRef(false);
+  const resetOnEmptyRef = useRef(false);
   const pendingPascalGraphRef = useRef<SceneGraph | null>(null);
   const lotRef = useRef(lot);
   const sceneRef = useRef(scene);
@@ -240,29 +256,24 @@ export function HomeLabPascalStudio() {
   estateRef.current = estate;
   projectNameRef.current = projectName;
 
-  // Hydrate client session & URL tab cleanly on mount
-  useEffect(() => {
-    setActiveTab(readTabFromUrl());
-    const existing = loadActiveSession();
-    setSession(existing);
-    if (!existing && readProjectIdFromUrl()) {
-      setAuthNotice(
-        'Sign in with the account that owns this home design to open a private project link.',
-      );
-    }
-    setAuthReady(true);
-  }, []);
-
-  // Sync studio theme with both `.dark` (Pascal Editor) and `.theme-graphite` (HomeLab tokens)
+  // Sync studio theme with Route F data-theme, da-f-theme storage, and `.dark` (Pascal Editor)
   useEffect(() => {
     const root = document.documentElement;
+    const themeMode = studioTheme === 'paper' ? 'light' : 'dark';
     root.classList.add('theme-switching');
+    root.setAttribute('data-theme', themeMode);
     root.dataset.studioTheme = studioTheme;
-    if (studioTheme === 'graphite') {
+    if (themeMode === 'dark') {
       root.classList.add('dark', 'theme-graphite');
     } else {
       root.classList.remove('dark', 'theme-graphite');
     }
+    try {
+      window.localStorage.setItem('da-f-theme', themeMode);
+    } catch {
+      // Safe fallback when storage is unavailable
+    }
+    window.dispatchEvent(new CustomEvent('da:theme', { detail: { theme: themeMode } }));
     // Force immediate style recompute so buttons never freeze mid-transition over WebGL
     void root.offsetHeight;
     const raf = requestAnimationFrame(() => {
@@ -279,7 +290,6 @@ export function HomeLabPascalStudio() {
   const [, setHydrationPulse] = useState(0);
   useEffect(() => {
     useViewer.getState().setWallMode('up');
-    if (!session) return;
     const t1 = window.setTimeout(() => {
       useViewer.getState().setWallMode('up');
       setHydrationPulse((v) => v + 1);
@@ -291,7 +301,7 @@ export function HomeLabPascalStudio() {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [session]);
+  }, [session.userId]);
 
   // Live metrics & Dual-Gate compliance report
   const metrics = useMemo(() => computeSceneMetrics(lot, scene), [lot, scene]);
@@ -417,9 +427,8 @@ export function HomeLabPascalStudio() {
     }, 1800);
   }, []);
 
-  // Subscribe to live Pascal Editor commits -> sync geometry back into HomeLab compliance
+  // Subscribe to live Pascal Editor commits -> sync geometry back into Home.lab compliance & auto-draft
   useEffect(() => {
-    if (!session) return;
     let timer: number | null = null;
     const unsub = subscribeSceneCommits(() => {
       if (syncingToPascalRef.current) return;
@@ -435,21 +444,22 @@ export function HomeLabPascalStudio() {
         );
         setScene(extracted);
         setDesign((prev) => syncSceneToComplianceModel(prev, lotRef.current, extracted));
+        setDraftTick((t) => t + 1);
       }, 220);
     });
     return () => {
       if (timer !== null) window.clearTimeout(timer);
       unsub();
     };
-  }, [session]);
+  }, [session.userId]);
 
-  // Load user's strictly account-isolated saved projects & verify private ?project=<id> link
+  const skipNextDraftSaveRef = useRef(true);
+
+  // Load workspace's strictly owner-isolated saved projects, auto-draft, & verify private ?project=<id> link
   useEffect(() => {
-    if (!session) {
-      setSavedProjects([]);
-      return;
-    }
     let cancelled = false;
+    workspaceHydratedRef.current = false;
+
     const loadUserWorkspace = async () => {
       setLoadingProjects(true);
       try {
@@ -457,7 +467,9 @@ export function HomeLabPascalStudio() {
         if (cancelled) return;
         setSavedProjects(list);
 
+        const draft = loadWorkspaceDraft(session.userId);
         const requestedId = readProjectIdFromUrl();
+
         if (requestedId) {
           const found = await getPrivateProjectById(session, requestedId);
           if (cancelled) return;
@@ -466,10 +478,16 @@ export function HomeLabPascalStudio() {
               tone: 'err',
               text: 'Access blocked: this private home design belongs to another account or no longer exists.',
             });
+            if (session.isGuest) {
+              setAuthNotice(
+                'Sign in with the account that owns this home design to open a private project link.',
+              );
+            }
             const url = new URL(window.location.href);
             url.searchParams.delete('project');
             window.history.replaceState({}, '', url.toString());
           } else {
+            skipNextDraftSaveRef.current = true;
             setActiveProjectId(found.id);
             setProjectName(found.name);
             setProjectNotes(found.notes);
@@ -491,8 +509,25 @@ export function HomeLabPascalStudio() {
               text: `Loaded private design "${found.name}".`,
             });
           }
+        } else if (draft && (list.length === 0 || draft.savedAt > list[0].updatedAt)) {
+          skipNextDraftSaveRef.current = true;
+          setActiveProjectId(draft.activeProjectId);
+          setProjectName(draft.projectName);
+          setProjectNotes(draft.projectNotes);
+          setLot(draft.lot);
+          setEstate(draft.estate);
+          setDesign(draft.design);
+          setScene(draft.scene);
+          pushSceneToPascal(
+            draft.scene,
+            draft.lot,
+            draft.estate,
+            draft.projectName,
+            (draft.pascalSceneGraph as SceneGraph | undefined) ?? null,
+          );
         } else if (list.length > 0) {
           const latest = list[0];
+          skipNextDraftSaveRef.current = true;
           setActiveProjectId(latest.id);
           setProjectName(latest.name);
           setProjectNotes(latest.notes);
@@ -509,6 +544,26 @@ export function HomeLabPascalStudio() {
             latest.name,
             (latest.pascalSceneGraph as SceneGraph | undefined) ?? null,
           );
+        } else if (resetOnEmptyRef.current) {
+          skipNextDraftSaveRef.current = true;
+          const freshScene = buildArchitecturalPreset('pavilion-4bed', DEFAULT_LOT, INITIAL_ESTATE);
+          const freshBase = createInitialDesignForEstate(INITIAL_ESTATE, DEFAULT_LOT);
+          const freshDesign = syncSceneToComplianceModel(freshBase, DEFAULT_LOT, freshScene);
+          setActiveProjectId(null);
+          setProjectName('Woodlea Pavilion Residence — Lot 4218');
+          setProjectNotes(
+            'Architect-considered 4-bed north-facing Australian Pavilion powered by @pascal-app/editor BIM.',
+          );
+          setLot(DEFAULT_LOT);
+          setEstate(INITIAL_ESTATE);
+          setScene(freshScene);
+          setDesign(freshDesign);
+          pushSceneToPascal(
+            freshScene,
+            DEFAULT_LOT,
+            INITIAL_ESTATE,
+            'Woodlea Pavilion Residence — Lot 4218',
+          );
         }
       } catch {
         if (!cancelled) {
@@ -518,7 +573,11 @@ export function HomeLabPascalStudio() {
           });
         }
       } finally {
-        if (!cancelled) setLoadingProjects(false);
+        resetOnEmptyRef.current = false;
+        if (!cancelled) {
+          workspaceHydratedRef.current = true;
+          setLoadingProjects(false);
+        }
       }
     };
     void loadUserWorkspace();
@@ -526,6 +585,41 @@ export function HomeLabPascalStudio() {
       cancelled = true;
     };
   }, [session, pushSceneToPascal]);
+
+  // Debounced owner-scoped draft persistence so Pascal 2D/3D edits & settings survive hard refreshes
+  useEffect(() => {
+    if (!workspaceHydratedRef.current) return;
+    if (skipNextDraftSaveRef.current) {
+      skipNextDraftSaveRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const liveGraph = getLivePascalGraph();
+      saveWorkspaceDraft(session.userId, {
+        activeProjectId,
+        projectName,
+        projectNotes,
+        lot,
+        estate,
+        design,
+        scene,
+        pascalSceneGraph:
+          Object.keys(liveGraph.nodes ?? {}).length > 0 ? liveGraph : undefined,
+        savedAt: new Date().toISOString(),
+      });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [
+    session.userId,
+    activeProjectId,
+    projectName,
+    projectNotes,
+    lot,
+    estate,
+    design,
+    scene,
+    draftTick,
+  ]);
 
   // Preset switching
   const handleSelectPreset = useCallback(
@@ -890,13 +984,13 @@ export function HomeLabPascalStudio() {
     navigateTab('studio');
     setStatusBanner({
       tone: 'ok',
-      text: 'Synced sample 16m × 32m Corner Lot (BAL-12.5) from MapLab cadastre context.',
+      text: 'Synced sample 16 m × 32 m corner lot (BAL-12.5) from CutSheet.lab cadastre context.',
     });
   }, [lot, scene.typology, estate, projectName, pushSceneToPascal, navigateTab]);
 
-  // Idempotent Private Project Save
+  // Idempotent Private Project Save (works seamlessly in Local Studio guest mode and signed-in accounts)
   const handleSaveProject = useCallback(async () => {
-    if (!session || savingRef.current) return;
+    if (savingRef.current) return;
     const nameErr = validateProjectNameInput(projectName);
     if (nameErr) {
       setStatusBanner({ tone: 'err', text: nameErr });
@@ -958,11 +1052,25 @@ export function HomeLabPascalStudio() {
       );
 
       setActiveProjectId(saved.id);
+      saveWorkspaceDraft(session.userId, {
+        activeProjectId: saved.id,
+        projectName: saved.name,
+        projectNotes: saved.notes,
+        lot: saved.lot,
+        estate: saved.estate,
+        design: saved.design,
+        scene,
+        pascalSceneGraph:
+          Object.keys(livePascalGraph.nodes ?? {}).length > 0 ? livePascalGraph : undefined,
+        savedAt: saved.updatedAt,
+      });
       const updatedList = await listUserProjects(session);
       setSavedProjects(updatedList);
       setStatusBanner({
         tone: 'ok',
-        text: `Saved "${saved.name}" to your private vault (${report.readyForSubmission ? 'Dual-Gate PASS' : 'Draft'}).`,
+        text: session.isGuest
+          ? `Saved "${saved.name}" to local studio storage (${report.readyForSubmission ? 'Dual-Gate PASS' : 'Draft'}).`
+          : `Saved "${saved.name}" to your private vault (${report.readyForSubmission ? 'Dual-Gate PASS' : 'Draft'}).`,
       });
     } catch (err) {
       setStatusBanner({
@@ -991,6 +1099,7 @@ export function HomeLabPascalStudio() {
 
   const handleOpenSavedProject = useCallback(
     (proj: SavedHomeProject) => {
+      skipNextDraftSaveRef.current = true;
       setActiveProjectId(proj.id);
       setProjectName(proj.name);
       setProjectNotes(proj.notes);
@@ -1007,22 +1116,66 @@ export function HomeLabPascalStudio() {
         proj.name,
         (proj.pascalSceneGraph as SceneGraph | undefined) ?? null,
       );
+      saveWorkspaceDraft(session.userId, {
+        activeProjectId: proj.id,
+        projectName: proj.name,
+        projectNotes: proj.notes,
+        lot: proj.lot,
+        estate: proj.estate,
+        design: proj.design,
+        scene: restoredScene,
+        pascalSceneGraph: proj.pascalSceneGraph,
+        savedAt: new Date().toISOString(),
+      });
       navigateTab('studio');
       setStatusBanner({ tone: 'ok', text: `Opened "${proj.name}" in Pascal 2D/3D Studio.` });
     },
-    [pushSceneToPascal, navigateTab],
+    [session.userId, pushSceneToPascal, navigateTab],
   );
 
   const handleDeleteSavedProject = useCallback(
     async (projectId: string) => {
-      if (!session) return;
       await deleteUserProject(session, projectId);
       const updated = await listUserProjects(session);
       setSavedProjects(updated);
-      if (activeProjectId === projectId) setActiveProjectId(null);
+      if (activeProjectId === projectId) {
+        setActiveProjectId(null);
+        clearWorkspaceDraft(session.userId);
+      }
     },
     [session, activeProjectId],
   );
+
+  const handleAuthenticated = useCallback(
+    (nextSession: HomeLabUserSession) => {
+      if (!session.isGuest && session.userId !== nextSession.userId) {
+        resetOnEmptyRef.current = true;
+      }
+      if (session.isGuest) {
+        setActiveProjectId(null);
+      }
+      setSession(nextSession);
+      setAuthModalOpen(false);
+      setAuthNotice(null);
+      setStatusBanner({
+        tone: 'ok',
+        text: `Signed in as ${nextSession.displayName}. Private account storage active.`,
+      });
+    },
+    [session.isGuest, session.userId],
+  );
+
+  const handleSignOut = useCallback(() => {
+    signOutUser();
+    resetOnEmptyRef.current = true;
+    setActiveProjectId(null);
+    setAuthNotice(null);
+    setSession(getOrCreateGuestSession());
+    setStatusBanner({
+      tone: 'info',
+      text: 'Signed out. Returned to Local Studio storage on this device.',
+    });
+  }, []);
 
   // 1-Click 4-Sheet Landscape A3 Council / DAP PDF Export
   const handleDownloadA3DrawingSet = useCallback(async () => {
@@ -1063,7 +1216,7 @@ export function HomeLabPascalStudio() {
       const ctx = plate.getContext('2d');
       if (!ctx) return;
 
-      ctx.fillStyle = '#f5f4ef';
+      ctx.fillStyle = '#FAFAF9';
       ctx.fillRect(0, 0, plate.width, plate.height);
 
       const img = new Image();
@@ -1079,34 +1232,37 @@ export function HomeLabPascalStudio() {
       ctx.filter = 'contrast(1.06) saturate(1.08)';
       ctx.drawImage(img, 36, 36, 1528, 804);
       ctx.restore();
-      ctx.strokeStyle = '#18181b';
+      ctx.strokeStyle = '#09090B';
       ctx.lineWidth = 2;
       ctx.strokeRect(36, 36, 1528, 804);
 
-      ctx.fillStyle = '#18181b';
-      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.fillStyle = '#09090B';
+      ctx.font = 'bold 22px "Hubot Sans", system-ui, sans-serif';
       ctx.fillText(projectName.toUpperCase(), 40, 885);
-      ctx.fillStyle = '#57534e';
-      ctx.font = '15px ui-monospace, monospace';
+      ctx.fillStyle = '#484849';
+      ctx.font = '14px "Geist Mono", ui-monospace, monospace';
       ctx.fillText(
-        `${estate.estateName} (${lot.state}) · ${lot.widthM}m × ${lot.depthM}m · GFA ${report.totalGfaSqm} m² (${report.australianSquares} sq) · QS AUD $${report.estimatedBuildCostAud.toLocaleString('en-AU')}`,
+        `${estate.estateName} (${lot.state}) · ${lot.widthM} m × ${lot.depthM} m · GFA ${report.totalGfaSqm} m² (${report.australianSquares} sq) · QS AUD $${report.estimatedBuildCostAud.toLocaleString('en-AU')}`,
         40,
         916,
       );
 
-      ctx.fillStyle = report.readyForSubmission ? '#15803d' : '#b45309';
-      ctx.font = 'bold 16px ui-monospace, monospace';
+      ctx.fillStyle = report.readyForSubmission ? '#15803D' : '#B45309';
+      ctx.font = 'bold 15px "Geist Mono", ui-monospace, monospace';
       ctx.textAlign = 'right';
       ctx.fillText(
         report.readyForSubmission
-          ? 'DUAL-GATE DAP + NCC 2022 PASS · PASCAL 3D ENGINE'
-          : `${report.gate1FailCount + report.gate2FailCount} COMPLIANCE ITEM(S) OPEN`,
+          ? 'DUAL-GATE DAP + NCC 2022 PASS · HOME.LAB'
+          : `${report.gate1FailCount + report.gate2FailCount} COMPLIANCE ITEM(S) OPEN · HOME.LAB`,
         1560,
-        896,
+        888,
       );
+      ctx.fillStyle = '#656566';
+      ctx.font = '12px "Geist Mono", ui-monospace, monospace';
+      ctx.fillText('DEVELOPMENT AWARENESS. LAB', 1560, 916);
 
       let finalUrl = plate.toDataURL('image/png');
-      let provider = 'Pascal 3D ArchViz Studio Plate';
+      let provider = 'Home.lab · Pascal 3D ArchViz Plate';
 
       try {
         const res = await fetch('/api/ai-render', {
@@ -1267,30 +1423,11 @@ export function HomeLabPascalStudio() {
     [],
   );
 
-  if (!authReady) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--studio-canvas)] text-[var(--studio-ink-muted)] text-xs font-mono">
-        Preparing HomeLab. DA · Pascal 3D BIM Studio...
-      </div>
-    );
-  }
-
-  if (!session) {
-    return (
-      <AuthWelcomeScreen
-        accessDeniedNotice={authNotice}
-        onAuthenticated={(s) => {
-          setSession(s);
-          setAuthNotice(null);
-        }}
-      />
-    );
-  }
-
   const mgaZone = getMga2020FromLng(estate.lng);
   const failCount = report.gate1FailCount + report.gate2FailCount;
+  const isDark = studioTheme === 'graphite';
 
-  // Stage Overlay for non-3D workspaces (keeps Pascal's WebGPU/WebGL canvas alive underneath!)
+  // Stage Overlay for non-3D workspaces (keeps Pascal's WebGPU/WebGL canvas alive underneath)
   const stageOverlay =
     activeTab === 'studio' ? undefined : (
       <div className="h-full w-full overflow-y-auto bg-[var(--studio-canvas)] p-3 sm:p-5">
@@ -1333,6 +1470,7 @@ export function HomeLabPascalStudio() {
               activeProjectId={activeProjectId}
               design={design}
               estate={estate}
+              isGuest={Boolean(session.isGuest)}
               loadingProjects={loadingProjects}
               lot={lot}
               metrics={metrics}
@@ -1349,18 +1487,38 @@ export function HomeLabPascalStudio() {
       </div>
     );
 
-  // Commercial Studio Navbar mounted directly above Pascal Editor for 100% desktop + mobile parity
+  // Route F Studio Navbar mounted directly above Pascal Editor for 100% desktop + mobile parity
   const studioNavbar = (
     <header className="shrink-0 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-ink)]">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-2.5 sm:px-3.5 py-1.5">
-        <div className="order-1 flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-[var(--studio-ink)] text-[var(--studio-surface)] flex items-center justify-center shrink-0">
-            <Compass className="w-4 h-4" />
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-2.5 sm:px-3.5 py-1.5">
+        <div className="order-1 flex items-center gap-2.5 min-w-0">
+          <svg
+            aria-hidden="true"
+            className="w-6 h-6 shrink-0 text-[var(--studio-ink)]"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="butt"
+            strokeLinejoin="miter"
+            strokeWidth="1.6"
+            viewBox="0 0 24 24"
+          >
+            <path d="M2.5 8H21.5" />
+            <path d="M5.8 19.9L12 8.25L18.2 19.9" />
+          </svg>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-xs sm:text-sm tracking-tight">HomeLab. DA</span>
-              <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--studio-surface-2)] border border-[var(--studio-border)] font-mono text-[9px] text-[var(--studio-ink-muted)]">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-display font-bold text-sm sm:text-[15px] tracking-[-0.02em] text-[var(--studio-ink)]">
+                Home.lab
+              </span>
+              <a
+                className="hidden sm:inline font-mono text-[10px] tracking-[0.04em] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] transition-colors"
+                href="https://development-awareness-website.vercel.app"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Development Awareness. Lab
+              </a>
+              <span className="hidden xl:inline-flex items-center px-1.5 py-0.5 rounded-none bg-[var(--studio-surface-2)] border border-[var(--studio-border)] font-mono text-[9px] uppercase tracking-[0.06em] text-[var(--studio-ink-muted)]">
                 {lot.state} · MGA{mgaZone.mgaZone} · PASCAL BIM
               </span>
             </div>
@@ -1370,14 +1528,14 @@ export function HomeLabPascalStudio() {
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               maxLength={160}
-              className="w-36 sm:w-64 bg-transparent text-[11px] text-[var(--studio-ink-muted)] focus:text-[var(--studio-ink)] focus:outline-none truncate"
+              className="w-40 sm:w-64 bg-transparent text-[11px] text-[var(--studio-ink-muted)] focus:text-[var(--studio-ink)] focus:outline-none truncate"
             />
           </div>
         </div>
 
         <nav
           aria-label="Studio Workspaces"
-          className="order-3 lg:order-2 flex w-full lg:w-auto items-center gap-1 overflow-x-auto no-scrollbar max-w-full py-0.5"
+          className="order-3 lg:order-2 flex w-full lg:w-auto items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full py-0.5"
         >
           {(
             [
@@ -1393,10 +1551,10 @@ export function HomeLabPascalStudio() {
               key={tabKey}
               type="button"
               onClick={() => navigateTab(tabKey)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap cursor-pointer ${
+              className={`px-2.5 py-1 rounded-none font-mono text-[10px] uppercase tracking-[0.05em] whitespace-nowrap cursor-pointer border ${
                 activeTab === tabKey
-                  ? 'bg-[var(--studio-ink)] text-[var(--studio-surface)] font-semibold'
-                  : 'text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] hover:bg-[var(--studio-surface-2)]'
+                  ? 'border-[var(--studio-ink)] bg-[var(--studio-ink)] text-[var(--studio-bg)] font-semibold'
+                  : 'border-transparent text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] hover:border-[var(--studio-border)] hover:bg-[var(--studio-surface-2)]'
               }`}
             >
               {label}
@@ -1408,54 +1566,88 @@ export function HomeLabPascalStudio() {
           <button
             type="button"
             onClick={() => setSolverOpen(true)}
-            className="hidden md:inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg border border-[var(--studio-accent)] bg-[var(--studio-surface-2)] text-[var(--studio-accent)] hover:bg-[var(--studio-accent)] hover:text-[var(--studio-accent-ink)] text-[11px] font-semibold cursor-pointer"
+            className="hidden md:inline-flex h-8 items-center gap-1.5 px-2.5 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface-2)] text-[var(--studio-ink)] hover:border-[var(--studio-accent)] hover:text-[var(--studio-accent)] text-[11px] font-medium cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Solve Lot (3 Options)</span>
+            <Sparkles className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
+            <span>Solve Lot</span>
           </button>
 
           <button
             type="button"
+            aria-label={isDark ? 'Switch to light paper theme' : 'Switch to dark theme'}
+            data-mode={isDark ? 'dark' : 'light'}
             onClick={() => setStudioTheme((t) => (t === 'paper' ? 'graphite' : 'paper'))}
-            title="Toggle Architectural Paper / Warm Graphite Theme"
-            className="h-8 w-8 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-2)] flex items-center justify-center text-[var(--studio-ink)] hover:opacity-80 cursor-pointer"
+            title={isDark ? 'Switch to light paper theme' : 'Switch to dark theme'}
+            className="h-8 w-8 rounded-full border border-[var(--studio-border-strong)] bg-transparent flex items-center justify-center text-[var(--studio-ink)] hover:bg-[var(--sel)] cursor-pointer shrink-0"
           >
-            {studioTheme === 'paper' ? (
-              <Moon className="w-3.5 h-3.5" />
-            ) : (
-              <Sun className="w-3.5 h-3.5" />
-            )}
+            <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24">
+              <circle
+                cx="12"
+                cy="12"
+                fill="none"
+                r="7.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              />
+              <path
+                d="M12 4.5a7.5 7.5 0 0 1 0 15Z"
+                fill="currentColor"
+                style={{
+                  transformOrigin: '12px 12px',
+                  transform: isDark ? 'rotate(0deg)' : 'rotate(180deg)',
+                  transition: 'transform 0.45s cubic-bezier(.2,.7,.1,1)',
+                }}
+              />
+            </svg>
           </button>
 
           <button
             type="button"
             disabled={saving}
             onClick={() => void handleSaveProject()}
-            className="inline-flex h-8 items-center gap-1.5 px-3 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] text-xs font-semibold hover:opacity-90 disabled:opacity-60 cursor-pointer"
+            className="inline-flex h-8 items-center gap-1.5 px-3 rounded-none bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] text-[var(--studio-accent-ink)] text-xs font-semibold disabled:opacity-60 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? 'Saving...' : 'Save Design'}</span>
           </button>
 
-          <button
-            type="button"
-            title={`Sign out (${session.email})`}
-            aria-label="Sign out"
-            onClick={() => {
-              signOutUser();
-              setSession(null);
-            }}
-            className="h-8 w-8 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-2)] flex items-center justify-center text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-          </button>
+          {session.isGuest ? (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              title="Optional Cloud Sync and private account storage"
+              className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-none border border-[var(--studio-border)] bg-transparent text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] hover:border-[var(--studio-border-strong)] font-mono text-[10px] uppercase tracking-[0.04em] cursor-pointer"
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Cloud Sync</span>
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-1">
+              <span
+                className="hidden xl:inline-flex h-8 items-center px-2 border border-[var(--studio-border)] bg-[var(--studio-surface-2)] font-mono text-[10px] text-[var(--studio-ink-muted)] max-w-[120px] truncate"
+                title={session.email}
+              >
+                {session.displayName}
+              </span>
+              <button
+                type="button"
+                title={`Sign out (${session.email})`}
+                aria-label="Sign out"
+                onClick={handleSignOut}
+                className="inline-flex h-8 items-center gap-1 px-2 rounded-none border border-[var(--studio-border)] bg-transparent text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] hover:border-[var(--studio-border-strong)] font-mono text-[10px] uppercase tracking-[0.04em] cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sign out</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Row 2: Practice Depth + Live Architectural Telemetry Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--studio-border)] bg-[var(--studio-surface-2)]/60 px-2.5 sm:px-3.5 py-1 text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--studio-border)] bg-[var(--studio-surface-2)]/80 px-2.5 sm:px-3.5 py-1 text-[11px]">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <span className="hidden md:inline font-mono text-[10px] uppercase tracking-wider text-[var(--studio-ink-muted)]">
+          <span className="hidden md:inline font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--studio-ink-soft)]">
             Practice Depth:
           </span>
           <div className="hidden sm:flex items-center gap-1">
@@ -1464,10 +1656,10 @@ export function HomeLabPascalStudio() {
                 key={st.id}
                 type="button"
                 onClick={() => setLifecycleStage(st.id)}
-                className={`px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer ${
+                className={`px-2 py-0.5 rounded-none text-[10px] font-mono cursor-pointer border ${
                   lifecycleStage === st.id
-                    ? 'bg-[var(--studio-surface)] text-[var(--studio-ink)] border border-[var(--studio-border-strong)] font-semibold'
-                    : 'text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]'
+                    ? 'bg-[var(--studio-surface)] text-[var(--studio-ink)] border-[var(--studio-border-strong)] font-semibold'
+                    : 'border-transparent text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]'
                 }`}
               >
                 {st.label}
@@ -1478,7 +1670,7 @@ export function HomeLabPascalStudio() {
             aria-label="Practice Depth"
             value={lifecycleStage}
             onChange={(e) => setLifecycleStage(e.target.value as LifecycleStage)}
-            className="sm:hidden rounded border border-[var(--studio-border)] bg-[var(--studio-surface)] px-1.5 py-0.5 text-[10px] text-[var(--studio-ink)]"
+            className="sm:hidden rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--studio-ink)]"
           >
             {PRACTICE_STAGES.map((st) => (
               <option key={st.id} value={st.id}>
@@ -1488,7 +1680,7 @@ export function HomeLabPascalStudio() {
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--studio-ink-muted)]">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--studio-ink-muted)] tabular-nums">
           <span>
             <strong className="text-[var(--studio-ink)]">{report.totalGfaSqm} m²</strong> (
             {report.australianSquares} sq)
@@ -1565,8 +1757,9 @@ export function HomeLabPascalStudio() {
     <HomeLabStudioContext.Provider value={studioContextValue}>
       <div
         className={`flex flex-col h-dvh w-screen overflow-hidden bg-[var(--studio-canvas)] text-[var(--studio-ink)] ${
-          studioTheme === 'graphite' ? 'dark theme-graphite' : ''
+          isDark ? 'dark theme-graphite' : ''
         }`}
+        data-theme={isDark ? 'dark' : 'light'}
       >
         {studioNavbar}
 
@@ -1591,7 +1784,7 @@ export function HomeLabPascalStudio() {
               onLoad={handlePascalLoad}
               onLoaderChange={handlePascalLoaderChange}
               onSave={async () => {
-                // Host manages explicit private account-isolated saves via Save Design button
+                // Host manages explicit owner-isolated saves via Save Design button & auto-draft
               }}
               projectId={activeProjectId ?? 'homelab-active'}
               projectName={projectName}
@@ -1628,19 +1821,27 @@ export function HomeLabPascalStudio() {
           />
         )}
 
+        {authModalOpen && (
+          <AuthWelcomeScreen
+            accessDeniedNotice={authNotice}
+            onAuthenticated={handleAuthenticated}
+            onClose={() => setAuthModalOpen(false)}
+          />
+        )}
+
         {platePreview && (
           <div
             aria-label="ArchViz Presentation Plate Preview"
             aria-modal="true"
             role="dialog"
-            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
           >
-            <div className="w-full max-w-4xl rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-3 shadow-2xl">
+            <div className="w-full max-w-4xl rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[var(--studio-accent)]" />
                   <div>
-                    <div className="text-sm font-semibold text-[var(--studio-ink)]">
+                    <div className="font-display text-sm font-bold text-[var(--studio-ink)]">
                       Architectural Presentation Plate
                     </div>
                     <div className="text-[11px] font-mono text-[var(--studio-ink-muted)]">
@@ -1652,7 +1853,7 @@ export function HomeLabPascalStudio() {
                   <a
                     download={platePreview.fileName}
                     href={platePreview.dataUrl}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] text-xs font-semibold hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] text-xs font-semibold hover:bg-[var(--studio-accent-hover)]"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download Plate .PNG
@@ -1661,7 +1862,7 @@ export function HomeLabPascalStudio() {
                     type="button"
                     aria-label="Close plate preview"
                     onClick={() => setPlatePreview(null)}
-                    className="p-1.5 rounded-lg border border-[var(--studio-border)] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] cursor-pointer"
+                    className="p-1.5 rounded-none border border-[var(--studio-border)] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1669,7 +1870,7 @@ export function HomeLabPascalStudio() {
               </div>
               <img
                 alt="High-resolution graded architectural presentation plate"
-                className="w-full h-auto rounded-lg border border-[var(--studio-border)] shadow-sm"
+                className="w-full h-auto rounded-none border border-[var(--studio-border)]"
                 src={platePreview.dataUrl}
               />
             </div>

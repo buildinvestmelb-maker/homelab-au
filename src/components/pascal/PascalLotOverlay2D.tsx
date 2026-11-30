@@ -33,7 +33,7 @@ export function PascalLotOverlay2D({
       <rect
         fill="none"
         height={lot.depthM}
-        stroke="#18181b"
+        stroke="var(--studio-ink)"
         strokeWidth={0.07}
         width={lot.widthM}
         x={-halfW}
@@ -43,10 +43,10 @@ export function PascalLotOverlay2D({
       {/* Rear Drainage / Sewer Easement */}
       {lot.rearEasementM > 0 && (
         <rect
-          fill="#d97706"
+          fill="var(--studio-warn)"
           fillOpacity={0.14}
           height={lot.rearEasementM}
-          stroke="#d97706"
+          stroke="var(--studio-warn)"
           strokeDasharray="0.25 0.18"
           strokeWidth={0.04}
           width={lot.widthM}
@@ -59,7 +59,7 @@ export function PascalLotOverlay2D({
       <rect
         fill="none"
         height={Math.max(2, lot.depthM - frontS - rearS)}
-        stroke={hasViolation ? '#dc2626' : '#c2512d'}
+        stroke={hasViolation ? 'var(--studio-err)' : 'var(--studio-warn)'}
         strokeDasharray="0.32 0.22"
         strokeWidth={0.05}
         width={Math.max(2, lot.widthM - sideS * 2)}
@@ -69,7 +69,7 @@ export function PascalLotOverlay2D({
 
       {/* Section A-A' Cut Reference Line */}
       <line
-        stroke="#c2512d"
+        stroke="var(--studio-warn)"
         strokeDasharray="0.45 0.2 0.1 0.2"
         strokeWidth={0.045}
         x1={-halfW - 0.6}
@@ -77,11 +77,11 @@ export function PascalLotOverlay2D({
         y1={cutZ}
         y2={cutZ}
       />
-      <circle cx={-halfW - 0.85} cy={cutZ} fill="#c2512d" r={0.34} />
-      <circle cx={halfW + 0.85} cy={cutZ} fill="#c2512d" r={0.34} />
+      <circle cx={-halfW - 0.85} cy={cutZ} fill="var(--studio-warn)" r={0.34} />
+      <circle cx={halfW + 0.85} cy={cutZ} fill="var(--studio-warn)" r={0.34} />
       <text
         dominantBaseline="central"
-        fill="#ffffff"
+        fill="var(--studio-accent-ink)"
         fontFamily="monospace"
         fontSize={0.38}
         fontWeight={700}
@@ -93,7 +93,7 @@ export function PascalLotOverlay2D({
       </text>
       <text
         dominantBaseline="central"
-        fill="#ffffff"
+        fill="var(--studio-accent-ink)"
         fontFamily="monospace"
         fontSize={0.34}
         fontWeight={700}

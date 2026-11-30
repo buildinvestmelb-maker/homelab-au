@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { AUSTRALIAN_STATES, getMga2020FromLng } from '../src/bridge/types';
 import {
+  getOrCreateGuestSession,
   getPrivateProjectById,
   listUserProjects,
+  loadWorkspaceDraft,
   saveUserProjectIdempotent,
+  saveWorkspaceDraft,
   signUpAccount,
 } from '../src/data/cloudHomeStore';
 import { ACTIVE_TRADING_ESTATES, getEstatesForState } from '../src/data/tradingEstates';
@@ -399,4 +402,70 @@ describe('HomeLab. DA — Private Data Wall & Idempotent Save Protection', () =>
     expect(await getPrivateProjectById(null, r1.id)).toBeNull();
     expect((await getPrivateProjectById(userA, r1.id))?.scene?.walls.length).toBe(scene.walls.length);
   });
+
+  it('provisions a stable local guest workspace with draft persistence while isolating it from signed-in accounts', async () => {
+    const guest1 = getOrCreateGuestSession();
+    const guest2 = getOrCreateGuestSession();
+
+    expect(guest1.provider).toBe('local-vault');
+    expect(guest1.isGuest).toBe(true);
+    expect(guest1.email).toBe('local@home.lab');
+    expect(guest1.displayName).toBe('Local Studio');
+    expect(guest1.userId).toBe(guest2.userId);
+
+    const signedIn = await signUpAccount({
+      email: `cloud-user-${Date.now()}@example.com`,
+      password: 'password123',
+      displayName: 'Cloud Practice',
+    });
+
+    const estate = ACTIVE_TRADING_ESTATES[0];
+    const lot = makeLot('VIC', 14, 32);
+    const scene = buildArchitecturalPreset('pavilion-4bed', lot, estate);
+    const design = createInitialDesignForEstate(estate, lot);
+    const report = evaluateDualGateCompliance(lot, estate, design);
+
+    const guestSaved = await saveUserProjectIdempotent(
+      guest1,
+      {
+        id: '',
+        name: 'Guest Draft Residence',
+        notes: 'Saved locally without login',
+        lot,
+        estate,
+        design,
+        scene,
+        complianceSummary: {
+          gfaSqm: report.totalGfaSqm,
+          squares: report.australianSquares,
+          gate1Passed: report.gate1FailCount === 0,
+          gate2Passed: report.gate2FailCount === 0,
+          overallScorePct: report.overallScorePct,
+        },
+      },
+      `guest_idem_${Date.now()}`,
+    );
+
+    const guestProjects = await listUserProjects(guest1);
+    expect(guestProjects.some((p) => p.id === guestSaved.id)).toBe(true);
+    expect(await getPrivateProjectById(signedIn, guestSaved.id)).toBeNull();
+    expect(await getPrivateProjectById(null, guestSaved.id)).toBeNull();
+
+    saveWorkspaceDraft(guest1.userId, {
+      activeProjectId: guestSaved.id,
+      projectName: 'Guest Draft Residence',
+      projectNotes: 'Local draft autosave',
+      lot,
+      estate,
+      design,
+      scene,
+      savedAt: new Date().toISOString(),
+    });
+
+    const loadedGuestDraft = loadWorkspaceDraft(guest1.userId);
+    expect(loadedGuestDraft?.projectName).toBe('Guest Draft Residence');
+    expect(loadedGuestDraft?.ownerId).toBe(guest1.userId);
+    expect(loadWorkspaceDraft(signedIn.userId)).toBeNull();
+  });
 });
+
