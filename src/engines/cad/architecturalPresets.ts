@@ -162,9 +162,11 @@ export function buildArchitecturalPreset(
       const uD = r2(uFront - uRear);
       const uPrefix = `th${u + 1}`;
 
-      // Ground outer walls (party walls between units = 190mm FRL 60/60/60!)
+      // Ground outer walls (party walls between units = 190mm FRL 60/60/60 spanning full stepped envelope!)
       const leftType = u === 0 ? 'external-brick' : 'party-fire-frl60';
       const rightType = u === 2 ? 'external-brick' : 'party-fire-frl60';
+      const partyRearY = u < 2 ? r2(yRear - 0.3) : uRear;
+      const partyFrontY = u < 2 ? yFront : uFront;
       walls.push(
         { id: `${uPrefix}-g-n`, level: 1, x1: ux, y1: uRear, x2: r2(ux + unitW), y2: uRear, thicknessMm: 240, heightMm: 2700, wallType: 'external-render' },
         { id: `${uPrefix}-g-s`, level: 1, x1: ux, y1: uFront, x2: r2(ux + unitW), y2: uFront, thicknessMm: 240, heightMm: 2700, wallType: u === 1 ? 'external-timber' : 'external-brick' },
@@ -176,9 +178,9 @@ export function buildArchitecturalPreset(
         id: `${uPrefix}-g-e`,
         level: 1,
         x1: r2(ux + unitW),
-        y1: uRear,
+        y1: partyRearY,
         x2: r2(ux + unitW),
-        y2: uFront,
+        y2: partyFrontY,
         thicknessMm: u === 2 ? 240 : 190,
         heightMm: 2700,
         wallType: rightType,
@@ -217,6 +219,8 @@ export function buildArchitecturalPreset(
       // Level 2 (Upper Floor: Master Suite + 2 Beds + Ensuites + Privacy High-Sill Windows + ResCode B17 Outer Step-In!)
       const u2Rear = r2(uRear + 1.2);
       const u2Front = r2(uFront - 0.6);
+      const u2PartyRear = u < 2 ? r2(yRear - 0.3 + 1.2) : u2Rear;
+      const u2PartyFront = u < 2 ? r2(yFront - 0.6) : u2Front;
       const u2Left = u === 0 ? r2(ux + 0.75) : ux;
       const u2Right = u === 2 ? r2(ux + unitW - 0.75) : r2(ux + unitW);
       const u2W = r2(u2Right - u2Left);
@@ -231,9 +235,9 @@ export function buildArchitecturalPreset(
         id: `${uPrefix}-u-e`,
         level: 2,
         x1: u2Right,
-        y1: u2Rear,
+        y1: u2PartyRear,
         x2: u2Right,
-        y2: u2Front,
+        y2: u2PartyFront,
         thicknessMm: u === 2 ? 220 : 190,
         heightMm: 2550,
         wallType: u === 2 ? 'external-render' : 'party-fire-frl60',

@@ -1,13 +1,4 @@
-interface ApiReq {
-  method?: string;
-  body?: unknown;
-}
-
-interface ApiRes {
-  status: (code: number) => ApiRes;
-  json: (payload: unknown) => void;
-  setHeader: (name: string, value: string) => void;
-}
+import { NextResponse } from 'next/server';
 
 interface RenderRequestBody {
   imageDataUrl?: string;
@@ -16,28 +7,29 @@ interface RenderRequestBody {
 }
 
 /**
- * Vercel Serverless Architectural Photoreal Render Endpoint.
- * Optionally calls GEMINI_API_KEY image enhancement when configured on Vercel.
- * Never exposes API keys or raw errors to the browser; falls back cleanly to
- * the browser's high-resolution 2x PBR + atmospheric grading studio pass.
+ * Next.js Route Handler for optional Gemini ArchViz photoreal presentation plate enhancement.
+ * Never exposes API keys or raw errors; falls back cleanly to browser high-resolution studio grading.
  */
-export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
-  res.setHeader('Cache-Control', 'no-store');
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Method not allowed.' });
-    return;
+export async function POST(request: Request): Promise<NextResponse> {
+  let body: RenderRequestBody | undefined;
+  try {
+    body = (await request.json()) as RenderRequestBody;
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid render payload.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 
-  const body = (typeof req.body === 'string' ? safeParse(req.body) : req.body) as
-    | RenderRequestBody
-    | undefined;
   const imageDataUrl = typeof body?.imageDataUrl === 'string' ? body.imageDataUrl : '';
   const summary = typeof body?.summary === 'string' ? body.summary.slice(0, 500) : '';
   const style = typeof body?.style === 'string' ? body.style.slice(0, 60) : 'pbr-daylight';
 
   if (!imageDataUrl.startsWith('data:image/png;base64,') || imageDataUrl.length > 8_000_000) {
-    res.status(400).json({ error: 'Invalid viewport snapshot provided.' });
-    return;
+    return NextResponse.json(
+      { error: 'Invalid viewport snapshot provided.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
@@ -82,11 +74,13 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         const imgPart = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
         if (imgPart?.inlineData?.data) {
           const mime = imgPart.inlineData.mimeType || 'image/png';
-          res.status(200).json({
-            provider: 'cloud-photoreal',
-            imageDataUrl: `data:${mime};base64,${imgPart.inlineData.data}`,
-          });
-          return;
+          return NextResponse.json(
+            {
+              provider: 'cloud-photoreal',
+              imageDataUrl: `data:${mime};base64,${imgPart.inlineData.data}`,
+            },
+            { status: 200, headers: { 'Cache-Control': 'no-store' } },
+          );
         }
       }
     } catch {
@@ -94,16 +88,8 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
     }
   }
 
-  res.status(200).json({
-    provider: 'local-photoreal-studio',
-    imageDataUrl: '',
-  });
-}
-
-function safeParse(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return {};
-  }
+  return NextResponse.json(
+    { provider: 'local-photoreal-studio', imageDataUrl: '' },
+    { status: 200, headers: { 'Cache-Control': 'no-store' } },
+  );
 }

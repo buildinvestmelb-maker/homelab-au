@@ -182,6 +182,43 @@ describe('HomeLab. DA — BIM/CAD Free-Design Scene Graph, Townhomes & Elemental
     expect(raw.startsWith('data:application/pdf')).toBe(true);
     expect(raw.length).toBeGreaterThan(15000);
   });
+
+  it('compiles Australian Pavilion and 3-Unit Townhome presets into schema-valid @pascal-app/core 1.1.6 SceneGraphs and round-trips live edits back into Dual-Gate compliance', async () => {
+    const {
+      compileArchitecturalSceneToPascal,
+      extractArchitecturalSceneFromPascal,
+    } = await import('../src/engines/pascal/pascalSceneBridge');
+    const woodlea = ACTIVE_TRADING_ESTATES[0];
+
+    // 1. Single-storey Pavilion round-trip
+    const lot1 = makeLot('VIC', 14, 32);
+    const pav = buildArchitecturalPreset('pavilion-4bed', lot1, woodlea);
+    const pavGraph = compileArchitecturalSceneToPascal(pav, lot1, woodlea, 'Pavilion Test');
+    expect(pavGraph.rootNodeIds).toHaveLength(1);
+    const pavNodes = Object.values(pavGraph.nodes) as Array<{ type?: string }>;
+    expect(pavNodes.some((n) => n.type === 'site')).toBe(true);
+    expect(pavNodes.some((n) => n.type === 'building')).toBe(true);
+    expect(pavNodes.some((n) => n.type === 'roof-segment')).toBe(true);
+    const roundTripPav = extractArchitecturalSceneFromPascal(pavGraph, lot1, pav);
+    expect(roundTripPav.walls.length).toBe(pav.walls.length);
+    expect(roundTripPav.openings.length).toBe(pav.openings.length);
+    expect(roundTripPav.spaces.length).toBe(pav.spaces.length);
+
+    // 2. 2-Storey 3-Unit Townhome Row round-trip preserving FRL 60/60/60 party walls & Dual-Gate PASS
+    const lot3 = makeLot('VIC', 18, 32);
+    const th = buildArchitecturalPreset('townhome-row-3unit', lot3, woodlea);
+    const thGraph = compileArchitecturalSceneToPascal(th, lot3, woodlea, 'Townhomes Test');
+    const roundTripTh = extractArchitecturalSceneFromPascal(thGraph, lot3, th);
+    expect(roundTripTh.storeys).toBe(2);
+    expect(roundTripTh.dwellingCount).toBe(3);
+    expect(roundTripTh.walls.filter((w) => w.wallType === 'party-fire-frl60').length).toBeGreaterThanOrEqual(4);
+    const base = createInitialDesignForEstate(woodlea, lot3);
+    const synced = syncSceneToComplianceModel(base, lot3, roundTripTh);
+    const report = evaluateDualGateCompliance(lot3, woodlea, synced);
+    expect(report.gate1FailCount).toBe(0);
+    expect(report.gate2FailCount).toBe(0);
+    expect(report.readyForSubmission).toBe(true);
+  });
 });
 
 describe('HomeLab. DA — Universal 8-State & Dual-Gate Compliance Engine', () => {

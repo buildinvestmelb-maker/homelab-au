@@ -391,7 +391,26 @@ export async function processCommercialFileImport(
 
   if (ext === '.ifc') {
     const text = await file.text();
-    return parseIfcContent(text, file.name, file.size);
+    const baseResult = parseIfcContent(text, file.name, file.size);
+    // In browser environments with WebAssembly, upgrade valid IFC files via @pascal-app/ifc-converter
+    if (typeof window !== 'undefined' && typeof WebAssembly !== 'undefined') {
+      try {
+        const bytes = await readBlobBytes(file);
+        const { convertIfcToPascalWithReport } = await import('@pascal-app/ifc-converter');
+        const { scene: pascalScene } = await convertIfcToPascalWithReport(bytes, undefined, {
+          locateWasmFile: (fileName) => `/${fileName}`,
+        });
+        const nodeCount = Object.keys(pascalScene.nodes ?? {}).length;
+        if (nodeCount > 0) {
+          baseResult.asset.pascalSceneGraph = pascalScene;
+          baseResult.asset.notes = `${baseResult.asset.notes} Converted ${nodeCount} native @pascal-app/core BIM nodes via OpenBIM WebIFC.`;
+          baseResult.plainEnglishSummary = `Imported OpenBIM IFC "${file.name}" (${nodeCount} native Pascal BIM nodes loaded straight into the 2D/3D editor).`;
+        }
+      } catch {
+        // Minimal or lightweight STEP IFC files without full B-rep geometry fall back cleanly to baseResult
+      }
+    }
+    return baseResult;
   }
 
   if (ext === '.geojson' || ext === '.kml') {

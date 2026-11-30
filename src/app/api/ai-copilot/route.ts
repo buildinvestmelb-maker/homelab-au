@@ -1,13 +1,4 @@
-interface ApiReq {
-  method?: string;
-  body?: unknown;
-}
-
-interface ApiRes {
-  status: (code: number) => ApiRes;
-  json: (payload: unknown) => void;
-  setHeader: (name: string, value: string) => void;
-}
+import { NextResponse } from 'next/server';
 
 interface CopilotContextPayload {
   prompt?: string;
@@ -30,29 +21,32 @@ interface CopilotContextPayload {
 }
 
 /**
- * Vercel Serverless AI Design Co-Pilot endpoint.
+ * Next.js Route Handler for the HomeLab. DA AI Design Studio Partner.
  * Secrets (OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY) remain strictly server-side.
- * Never returns stack traces or secret values to the client.
+ * Never returns stack traces or secret values to the browser.
  */
-export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
-  res.setHeader('Cache-Control', 'no-store');
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Method not allowed.' });
-    return;
+export async function POST(request: Request): Promise<NextResponse> {
+  let body: CopilotContextPayload | undefined;
+  try {
+    body = (await request.json()) as CopilotContextPayload;
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid JSON body provided.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 
-  const body = (typeof req.body === 'string' ? safeJsonParse(req.body) : req.body) as
-    | CopilotContextPayload
-    | undefined;
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
   if (!prompt || prompt.length > 1000) {
-    res.status(400).json({ error: 'Please provide a valid design prompt under 1,000 characters.' });
-    return;
+    return NextResponse.json(
+      { error: 'Please provide a valid design prompt under 1,000 characters.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 
   const ctx = body?.context ?? {};
   const systemPrompt = [
-    'You are HomeLab. DA, an Australian commercial Class 1a residential architectural & building code co-pilot.',
+    'You are HomeLab. DA, an Australian commercial Class 1a residential & townhome architectural co-pilot running on @pascal-app/editor.',
     'Always use Australian English, metric units (mm, m, m2, Squares), and plain professional wording.',
     'Strictly enforce BOTH Gate 1 (Active Trading Estate DAP Design Guidelines) and Gate 2 (NCC 2022 Volume Two + ABCB Livable Housing Part H8 + State Siting Code).',
     'Never advise violating a setback, garage frontage cap, dark roof ban, or NCC Part H8 clearance.',
@@ -89,8 +83,10 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         };
         const reply = data.choices?.[0]?.message?.content?.trim();
         if (reply) {
-          res.status(200).json({ provider: 'cloud-ai', reply });
-          return;
+          return NextResponse.json(
+            { provider: 'cloud-ai', reply },
+            { status: 200, headers: { 'Cache-Control': 'no-store' } },
+          );
         }
       }
     }
@@ -114,8 +110,10 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         const data = (await r.json()) as { content?: Array<{ text?: string }> };
         const reply = data.content?.[0]?.text?.trim();
         if (reply) {
-          res.status(200).json({ provider: 'cloud-ai', reply });
-          return;
+          return NextResponse.json(
+            { provider: 'cloud-ai', reply },
+            { status: 200, headers: { 'Cache-Control': 'no-store' } },
+          );
         }
       }
     }
@@ -139,25 +137,19 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         };
         const reply = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
         if (reply) {
-          res.status(200).json({ provider: 'cloud-ai', reply });
-          return;
+          return NextResponse.json(
+            { provider: 'cloud-ai', reply },
+            { status: 200, headers: { 'Cache-Control': 'no-store' } },
+          );
         }
       }
     }
   } catch {
-    // Fall through cleanly without exposing stack trace or keys
+    // Fall through cleanly without exposing stack trace or secrets
   }
 
-  res.status(200).json({
-    provider: 'deterministic-solver',
-    reply: '',
-  });
-}
-
-function safeJsonParse(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return {};
-  }
+  return NextResponse.json(
+    { provider: 'deterministic-solver', reply: '' },
+    { status: 200, headers: { 'Cache-Control': 'no-store' } },
+  );
 }

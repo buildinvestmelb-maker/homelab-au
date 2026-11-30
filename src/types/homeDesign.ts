@@ -144,6 +144,8 @@ export interface ImportedAssetSummary {
   vectors?: ImportedVectorLine[];
   /** Optional rendered data URL for calibrated PDF/Image floor plan tracing */
   underlayDataUrl?: string;
+  /** Optional native @pascal-app/core SceneGraph parsed via @pascal-app/ifc-converter */
+  pascalSceneGraph?: unknown;
   opacity: number;
   visible: boolean;
 }
@@ -240,7 +242,11 @@ export interface SavedHomeProject {
   estate: EstateGuidelineProfile;
   design: HomeDesignModel;
   scene?: import('./architecture').ArchitecturalScene;
-  importedAssetMeta?: Omit<ImportedAssetSummary, 'underlayDataUrl' | 'vectors'> | null;
+  pascalSceneGraph?: unknown;
+  importedAssetMeta?: Omit<
+    ImportedAssetSummary,
+    'underlayDataUrl' | 'vectors' | 'pascalSceneGraph'
+  > | null;
   complianceSummary: {
     gfaSqm: number;
     squares: number;

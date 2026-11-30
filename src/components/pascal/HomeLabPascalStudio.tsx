@@ -1,0 +1,1681 @@
+'use client';
+
+import '../../lib/pascalBootstrap';
+import { subscribeSceneCommits, useScene } from '@pascal-app/core';
+import {
+  Editor,
+  applySceneGraphToEditor,
+  type SceneGraph,
+  type SidebarTab,
+} from '@pascal-app/editor';
+import { useViewer } from '@pascal-app/viewer';
+import {
+  Building2,
+  CheckCircle2,
+  Compass,
+  Download,
+  Hammer,
+  Layers,
+  LogOut,
+  Moon,
+  Package,
+  Palette,
+  Save,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Sun,
+  X,
+} from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { AustralianState, SiteProject } from '../../bridge/types';
+import { getMga2020FromLng } from '../../bridge/types';
+import { useOSBridge } from '../../bridge/useOSBridge';
+import {
+  type HomeLabUserSession,
+  deleteUserProject,
+  getPrivateProjectById,
+  listUserProjects,
+  loadActiveSession,
+  saveUserProjectIdempotent,
+  signOutUser,
+} from '../../data/cloudHomeStore';
+import {
+  ACTIVE_TRADING_ESTATES,
+  getEstatesForState,
+} from '../../data/tradingEstates';
+import { queryAiDesignCopilot } from '../../engines/ai/copilotClient';
+import {
+  buildArchitecturalPreset,
+  TYPOLOGY_PRESETS,
+} from '../../engines/cad/architecturalPresets';
+import {
+  type GenerativeLotOption,
+  solveThreeArchitecturalOptions,
+} from '../../engines/cad/generativeLotSolver';
+import {
+  computeSceneMetrics,
+  convertDxfVectorsToWalls,
+  syncSceneToComplianceModel,
+} from '../../engines/cad/geometryQueries';
+import {
+  createInitialDesignForEstate,
+  evaluateDualGateCompliance,
+  solveComplianceAutoFix,
+  validateLotBounds,
+  validateProjectNameInput,
+} from '../../engines/compliance/dualGateEngine';
+import type { ImportExecutionResult } from '../../engines/import/importEngine';
+import {
+  compileArchitecturalSceneToPascal,
+  extractArchitecturalSceneFromPascal,
+} from '../../engines/pascal/pascalSceneBridge';
+import type {
+  ArchitecturalScene,
+  LifecycleStage,
+  StudioTheme,
+  TypologyPresetId,
+} from '../../types/architecture';
+import type {
+  AiChatMessage,
+  EstateGuidelineProfile,
+  HomeDesignModel,
+  ImportedAssetSummary,
+  LotGeometry,
+  SavedHomeProject,
+} from '../../types/homeDesign';
+import { AuthWelcomeScreen } from '../AuthWelcomeScreen';
+import { ElevationsAndSectionView } from '../ElevationsAndSectionView';
+import { EstateDiscoveryPanel } from '../EstateDiscoveryPanel';
+import { ExportsAndHistoryPanel } from '../ExportsAndHistoryPanel';
+import { ImportHubPanel } from '../ImportHubPanel';
+import { LotSolverModal } from '../LotSolverModal';
+import { SchedulesAndQsPanel } from '../SchedulesAndQsPanel';
+import { PascalLotOverlay2D } from './PascalLotOverlay2D';
+import { PascalResCodeOverlay3D } from './PascalResCodeOverlay3D';
+import {
+  HomeLabAuditTabPanel,
+  HomeLabBriefTabPanel,
+  HomeLabStudioContext,
+  type HomeLabStudioContextValue,
+  PascalBuildToolsPanel,
+  PascalItemsCatalogPanel,
+  PascalPaintToolsPanel,
+  PascalViewerToolbarLeft,
+  PascalViewerToolbarRight,
+} from './PascalStudioPanels';
+
+type WorkspaceTab = 'studio' | 'elevations' | 'schedules' | 'estates' | 'imports' | 'exports';
+
+const VALID_TABS: WorkspaceTab[] = [
+  'studio',
+  'elevations',
+  'schedules',
+  'estates',
+  'imports',
+  'exports',
+];
+
+const INITIAL_ESTATE = ACTIVE_TRADING_ESTATES[0];
+
+const DEFAULT_LOT: LotGeometry = {
+  state: 'VIC',
+  widthM: 14.0,
+  depthM: 32.0,
+  orientationDeg: 0,
+  slopePct: 1.2,
+  frontageType: 'standard',
+  lga: INITIAL_ESTATE.lga,
+  address: 'Lot 4218, Woodlea Estate, Aintree VIC 3336',
+  parcelId: 'LOT4218\\PS842119',
+  lat: INITIAL_ESTATE.lat,
+  lng: INITIAL_ESTATE.lng,
+  rearEasementM: 2.0,
+  sideEasementM: 0,
+  balRating: 'BAL-LOW',
+};
+
+const PRACTICE_STAGES: Array<{ id: LifecycleStage; label: string; short: string }> = [
+  { id: 'studio-y1', label: 'Yr 1 Studio · Concept', short: 'Yr 1 Concept' },
+  { id: 'design-dev', label: 'Graduate CAD · Design Dev', short: 'Grad CAD' },
+  { id: 'documentation', label: 'Architect · Documentation', short: 'Architect' },
+  { id: 'principal', label: '30-Yr Director · Principal', short: '30-Yr Director' },
+];
+
+function readTabFromUrl(): WorkspaceTab {
+  if (typeof window === 'undefined') return 'studio';
+  const raw = new URLSearchParams(window.location.search).get('tab');
+  return VALID_TABS.includes(raw as WorkspaceTab) ? (raw as WorkspaceTab) : 'studio';
+}
+
+function readProjectIdFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  return new URLSearchParams(window.location.search).get('project');
+}
+
+function getLivePascalGraph(): SceneGraph {
+  const s = useScene.getState();
+  return {
+    nodes: s.nodes,
+    rootNodeIds: s.rootNodeIds,
+  };
+}
+
+export function HomeLabPascalStudio() {
+  const [session, setSession] = useState<HomeLabUserSession | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  const [studioTheme, setStudioTheme] = useState<StudioTheme>('paper');
+  const [lifecycleStage, setLifecycleStage] = useState<LifecycleStage>('design-dev');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('studio');
+  const [showB17Prism, setShowB17Prism] = useState(false);
+  const [overlaySyncTick, setOverlaySyncTick] = useState(0);
+  const [solverOpen, setSolverOpen] = useState(false);
+
+  const [projectName, setProjectName] = useState('Woodlea Pavilion Residence — Lot 4218');
+  const [projectNotes, setProjectNotes] = useState(
+    'Architect-considered 4-bed north-facing Australian Pavilion powered by @pascal-app/editor BIM.',
+  );
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+
+  const [lot, setLot] = useState<LotGeometry>(DEFAULT_LOT);
+  const [lotValidationError, setLotValidationError] = useState<string | null>(null);
+  const [estate, setEstate] = useState<EstateGuidelineProfile>(INITIAL_ESTATE);
+
+  const [scene, setScene] = useState<ArchitecturalScene>(() =>
+    buildArchitecturalPreset('pavilion-4bed', DEFAULT_LOT, INITIAL_ESTATE),
+  );
+  const [design, setDesign] = useState<HomeDesignModel>(() => {
+    const initScene = buildArchitecturalPreset('pavilion-4bed', DEFAULT_LOT, INITIAL_ESTATE);
+    const base = createInitialDesignForEstate(INITIAL_ESTATE, DEFAULT_LOT);
+    return syncSceneToComplianceModel(base, DEFAULT_LOT, initScene);
+  });
+
+  const [importedAsset, setImportedAsset] = useState<ImportedAssetSummary | null>(null);
+  const [savedProjects, setSavedProjects] = useState<SavedHomeProject[]>([]);
+  const [loadingProjects, setLoadingProjects] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusBanner, setStatusBanner] = useState<{
+    tone: 'ok' | 'err' | 'info';
+    text: string;
+  } | null>(null);
+
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [messages, setMessages] = useState<AiChatMessage[]>([
+    {
+      id: 'welcome-v5',
+      role: 'assistant',
+      content:
+        'HomeLab. DA V5 is running on @pascal-app/editor (2D/3D WebGPU/WebGL BIM). Use Pascal Build tools to draw walls, doors, windows, slabs, or roofs — Gate 1 (Estate DAP) and Gate 2 (NCC 2022 + State Siting) recalculate live.',
+      timestamp: new Date().toISOString(),
+      provider: 'deterministic-solver',
+    },
+  ]);
+
+  const [platePreview, setPlatePreview] = useState<{
+    dataUrl: string;
+    provider: string;
+    fileName: string;
+  } | null>(null);
+
+  const savingRef = useRef(false);
+  const syncingToPascalRef = useRef(false);
+  const pendingPascalGraphRef = useRef<SceneGraph | null>(null);
+  const lotRef = useRef(lot);
+  const sceneRef = useRef(scene);
+  const estateRef = useRef(estate);
+  const projectNameRef = useRef(projectName);
+
+  lotRef.current = lot;
+  sceneRef.current = scene;
+  estateRef.current = estate;
+  projectNameRef.current = projectName;
+
+  // Hydrate client session & URL tab cleanly on mount
+  useEffect(() => {
+    setActiveTab(readTabFromUrl());
+    const existing = loadActiveSession();
+    setSession(existing);
+    if (!existing && readProjectIdFromUrl()) {
+      setAuthNotice(
+        'Sign in with the account that owns this home design to open a private project link.',
+      );
+    }
+    setAuthReady(true);
+  }, []);
+
+  // Sync studio theme with both `.dark` (Pascal Editor) and `.theme-graphite` (HomeLab tokens)
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    root.dataset.studioTheme = studioTheme;
+    if (studioTheme === 'graphite') {
+      root.classList.add('dark', 'theme-graphite');
+    } else {
+      root.classList.remove('dark', 'theme-graphite');
+    }
+    // Force immediate style recompute so buttons never freeze mid-transition over WebGL
+    void root.offsetHeight;
+    const raf = requestAnimationFrame(() => {
+      root.classList.remove('theme-switching');
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      root.classList.remove('theme-switching');
+    };
+  }, [studioTheme]);
+
+  // Default Pascal 3D walls to full-height architectural view ('up') rather than cutaway
+  // and run a clean post-hydration commit after initial WebGL/KTX2 load settles.
+  const [, setHydrationPulse] = useState(0);
+  useEffect(() => {
+    useViewer.getState().setWallMode('up');
+    if (!session) return;
+    const t1 = window.setTimeout(() => {
+      useViewer.getState().setWallMode('up');
+      setHydrationPulse((v) => v + 1);
+    }, 2400);
+    const t2 = window.setTimeout(() => {
+      setHydrationPulse((v) => v + 1);
+    }, 5200);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [session]);
+
+  // Live metrics & Dual-Gate compliance report
+  const metrics = useMemo(() => computeSceneMetrics(lot, scene), [lot, scene]);
+
+  const report = useMemo(() => {
+    const base = evaluateDualGateCompliance(lot, estate, design);
+    return {
+      ...base,
+      totalGfaSqm: metrics.totalGfaSqm || base.totalGfaSqm,
+      australianSquares: metrics.australianSquares || base.australianSquares,
+      estimatedBuildCostAud:
+        metrics.totalQsCostAud > 0 ? metrics.totalQsCostAud : base.estimatedBuildCostAud,
+    };
+  }, [lot, estate, design, metrics]);
+
+  const solverOptions = useMemo(
+    () => (solverOpen ? solveThreeArchitecturalOptions(lot, estate) : []),
+    [solverOpen, lot, estate],
+  );
+
+  // @devaware/os-bridge companion app sync
+  const handleInboundOsProject = useCallback((project: SiteProject) => {
+    setLot((prev) => ({
+      ...prev,
+      state: project.location?.state ?? prev.state,
+      lga: project.location?.lga ?? prev.lga,
+      address: project.location?.address ?? prev.address,
+      parcelId: project.geometry?.parcelId ?? prev.parcelId,
+      lat: project.location?.lat ?? prev.lat,
+      lng: project.location?.lng ?? prev.lng,
+    }));
+  }, []);
+
+  const noopRenderChange = useCallback(() => {}, []);
+  const noopBridgeChange = useCallback(() => {}, []);
+
+  const { openCompanionApp } = useOSBridge({
+    projectName,
+    lot,
+    design,
+    report,
+    onInboundProject: handleInboundOsProject,
+    onRenderStateChange: noopRenderChange,
+    onBridgeModeChange: noopBridgeChange,
+  });
+
+  // Sync URL back/forward navigation cleanly without remounting Pascal Editor
+  useEffect(() => {
+    const onPopState = () => {
+      setActiveTab(readTabFromUrl());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateTab = useCallback((nextTab: WorkspaceTab) => {
+    setActiveTab(nextTab);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', nextTab);
+      window.history.pushState({ tab: nextTab }, '', url.toString());
+    }
+  }, []);
+
+  // Push a HomeLab scene (or imported/saved Pascal SceneGraph) into Pascal Editor cleanly
+  const pushSceneToPascal = useCallback(
+    (
+      nextScene: ArchitecturalScene,
+      nextLot: LotGeometry,
+      nextEstate: EstateGuidelineProfile,
+      title: string,
+      explicitPascalGraph?: SceneGraph | null,
+    ) => {
+      const graph =
+        explicitPascalGraph ??
+        compileArchitecturalSceneToPascal(nextScene, nextLot, nextEstate, title);
+      pendingPascalGraphRef.current = graph;
+      syncingToPascalRef.current = true;
+      try {
+        applySceneGraphToEditor(graph);
+      } catch {
+        // Editor may still be mounting; onLoad will apply pendingPascalGraphRef
+      } finally {
+        window.setTimeout(() => {
+          syncingToPascalRef.current = false;
+        }, 350);
+      }
+    },
+    [],
+  );
+
+  // Initial Pascal Editor scene loader
+  const handlePascalLoad = useCallback(async (): Promise<SceneGraph | null> => {
+    if (pendingPascalGraphRef.current) {
+      return pendingPascalGraphRef.current;
+    }
+    const compiled = compileArchitecturalSceneToPascal(
+      sceneRef.current,
+      lotRef.current,
+      estateRef.current,
+      projectNameRef.current,
+    );
+    pendingPascalGraphRef.current = compiled;
+    return compiled;
+  }, []);
+
+  // Reconcile the Three.js scene slot once right after Pascal finishes initial scene load
+  const sawLoadingRef = useRef(false);
+  const initialRenderSyncedRef = useRef(false);
+  const handlePascalLoaderChange = useCallback((loading: boolean) => {
+    if (loading) {
+      sawLoadingRef.current = true;
+      return;
+    }
+    if (!sawLoadingRef.current || initialRenderSyncedRef.current) return;
+    initialRenderSyncedRef.current = true;
+    window.setTimeout(() => {
+      useViewer.getState().setWallMode('up');
+      setOverlaySyncTick((t) => t + 1);
+    }, 300);
+    window.setTimeout(() => {
+      setOverlaySyncTick((t) => t + 1);
+    }, 1800);
+  }, []);
+
+  // Subscribe to live Pascal Editor commits -> sync geometry back into HomeLab compliance
+  useEffect(() => {
+    if (!session) return;
+    let timer: number | null = null;
+    const unsub = subscribeSceneCommits(() => {
+      if (syncingToPascalRef.current) return;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (syncingToPascalRef.current) return;
+        const liveGraph = getLivePascalGraph();
+        if (Object.keys(liveGraph.nodes ?? {}).length === 0) return;
+        const extracted = extractArchitecturalSceneFromPascal(
+          liveGraph,
+          lotRef.current,
+          sceneRef.current,
+        );
+        setScene(extracted);
+        setDesign((prev) => syncSceneToComplianceModel(prev, lotRef.current, extracted));
+      }, 220);
+    });
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      unsub();
+    };
+  }, [session]);
+
+  // Load user's strictly account-isolated saved projects & verify private ?project=<id> link
+  useEffect(() => {
+    if (!session) {
+      setSavedProjects([]);
+      return;
+    }
+    let cancelled = false;
+    const loadUserWorkspace = async () => {
+      setLoadingProjects(true);
+      try {
+        const list = await listUserProjects(session);
+        if (cancelled) return;
+        setSavedProjects(list);
+
+        const requestedId = readProjectIdFromUrl();
+        if (requestedId) {
+          const found = await getPrivateProjectById(session, requestedId);
+          if (cancelled) return;
+          if (!found) {
+            setStatusBanner({
+              tone: 'err',
+              text: 'Access blocked: this private home design belongs to another account or no longer exists.',
+            });
+            const url = new URL(window.location.href);
+            url.searchParams.delete('project');
+            window.history.replaceState({}, '', url.toString());
+          } else {
+            setActiveProjectId(found.id);
+            setProjectName(found.name);
+            setProjectNotes(found.notes);
+            setLot(found.lot);
+            setEstate(found.estate);
+            setDesign(found.design);
+            const restoredScene =
+              found.scene ?? buildArchitecturalPreset('pavilion-4bed', found.lot, found.estate);
+            setScene(restoredScene);
+            pushSceneToPascal(
+              restoredScene,
+              found.lot,
+              found.estate,
+              found.name,
+              (found.pascalSceneGraph as SceneGraph | undefined) ?? null,
+            );
+            setStatusBanner({
+              tone: 'ok',
+              text: `Loaded private design "${found.name}".`,
+            });
+          }
+        } else if (list.length > 0) {
+          const latest = list[0];
+          setActiveProjectId(latest.id);
+          setProjectName(latest.name);
+          setProjectNotes(latest.notes);
+          setLot(latest.lot);
+          setEstate(latest.estate);
+          setDesign(latest.design);
+          const restoredScene =
+            latest.scene ?? buildArchitecturalPreset('pavilion-4bed', latest.lot, latest.estate);
+          setScene(restoredScene);
+          pushSceneToPascal(
+            restoredScene,
+            latest.lot,
+            latest.estate,
+            latest.name,
+            (latest.pascalSceneGraph as SceneGraph | undefined) ?? null,
+          );
+        }
+      } catch {
+        if (!cancelled) {
+          setStatusBanner({
+            tone: 'err',
+            text: 'Unable to load your saved designs right now. Your active workspace remains ready.',
+          });
+        }
+      } finally {
+        if (!cancelled) setLoadingProjects(false);
+      }
+    };
+    void loadUserWorkspace();
+    return () => {
+      cancelled = true;
+    };
+  }, [session, pushSceneToPascal]);
+
+  // Preset switching
+  const handleSelectPreset = useCallback(
+    (presetId: TypologyPresetId) => {
+      const meta = TYPOLOGY_PRESETS.find((p) => p.id === presetId);
+      const nextLot: LotGeometry =
+        presetId === 'townhome-row-3unit' && lot.widthM < 16
+          ? { ...lot, widthM: 18, depthM: Math.max(30, lot.depthM) }
+          : presetId === 'duplex-side-by-side' && lot.widthM < 14.5
+            ? { ...lot, widthM: 15, depthM: Math.max(30, lot.depthM) }
+            : presetId === 'narrow-courtyard-2st' && meta
+              ? { ...lot, widthM: Math.min(lot.widthM, 12.5) }
+              : lot;
+      if (nextLot !== lot) setLot(nextLot);
+      const nextScene = buildArchitecturalPreset(presetId, nextLot, estate);
+      const baseDesign = createInitialDesignForEstate(estate, nextLot);
+      const synced = syncSceneToComplianceModel(baseDesign, nextLot, nextScene);
+      setScene(nextScene);
+      setDesign(synced);
+      pushSceneToPascal(nextScene, nextLot, estate, projectName);
+      setStatusBanner({
+        tone: 'info',
+        text: `Loaded "${meta?.title ?? presetId}" directly into Pascal 2D/3D BIM.`,
+      });
+    },
+    [lot, estate, projectName, pushSceneToPascal],
+  );
+
+  // Lot change with strict validation
+  const handleLotChange = useCallback(
+    (patch: Partial<LotGeometry>) => {
+      const candidate: LotGeometry = { ...lot, ...patch };
+      const err = validateLotBounds(candidate.widthM, candidate.depthM);
+      if (err) {
+        setLotValidationError(err);
+        return;
+      }
+      setLotValidationError(null);
+      setLot(candidate);
+      const rebuilt = buildArchitecturalPreset(scene.typology, candidate, estate);
+      const styled: ArchitecturalScene = {
+        ...rebuilt,
+        facadePalette: scene.facadePalette,
+        roofType: scene.roofType,
+        roofColour: scene.roofColour,
+      };
+      setScene(styled);
+      setDesign((prev) => syncSceneToComplianceModel(prev, candidate, styled));
+      pushSceneToPascal(styled, candidate, estate, projectName);
+    },
+    [
+      lot,
+      scene.typology,
+      scene.facadePalette,
+      scene.roofType,
+      scene.roofColour,
+      estate,
+      projectName,
+      pushSceneToPascal,
+    ],
+  );
+
+  // State change -> dynamically updates Gate 2 statutory code & active trading estate
+  const handleStateChange = useCallback(
+    (nextState: AustralianState) => {
+      const stateEstates = getEstatesForState(nextState);
+      const nextEstate = stateEstates[0] ?? estate;
+      const nextLot: LotGeometry = {
+        ...lot,
+        state: nextState,
+        lga: nextEstate.lga,
+        lat: nextEstate.lat,
+        lng: nextEstate.lng,
+      };
+      setLot(nextLot);
+      setEstate(nextEstate);
+      const nextScene = buildArchitecturalPreset(scene.typology, nextLot, nextEstate);
+      const base = createInitialDesignForEstate(nextEstate, nextLot);
+      setScene(nextScene);
+      setDesign(syncSceneToComplianceModel(base, nextLot, nextScene));
+      pushSceneToPascal(nextScene, nextLot, nextEstate, projectName);
+      setStatusBanner({
+        tone: 'info',
+        text: `Switched jurisdiction to ${nextState} (${nextEstate.estateName}). Gate 1 & Gate 2 updated live.`,
+      });
+    },
+    [lot, estate, scene.typology, projectName, pushSceneToPascal],
+  );
+
+  // Estate selection (catalog or custom uploaded/pasted guideline)
+  const handleSelectEstate = useCallback(
+    (nextEstate: EstateGuidelineProfile) => {
+      const nextLot: LotGeometry = {
+        ...lot,
+        state: nextEstate.state,
+        lga: nextEstate.lga,
+        lat: nextEstate.lat,
+        lng: nextEstate.lng,
+      };
+      setEstate(nextEstate);
+      setLot(nextLot);
+      const nextScene = buildArchitecturalPreset(scene.typology, nextLot, nextEstate);
+      const base = createInitialDesignForEstate(nextEstate, nextLot);
+      const synced = syncSceneToComplianceModel(base, nextLot, nextScene);
+      setScene(nextScene);
+      setDesign(synced);
+      pushSceneToPascal(nextScene, nextLot, nextEstate, projectName);
+      navigateTab('studio');
+      setStatusBanner({
+        tone: 'ok',
+        text: `Active trading estate set to ${nextEstate.estateName} (${nextEstate.state}). Covenant rules loaded into Gate 1.`,
+      });
+    },
+    [lot, scene.typology, projectName, pushSceneToPascal, navigateTab],
+  );
+
+  const handleUpdateEstateRules = useCallback(
+    (updatedEstate: EstateGuidelineProfile) => {
+      setEstate(updatedEstate);
+      setStatusBanner({
+        tone: 'ok',
+        text: `Updated covenant rules for ${updatedEstate.estateName}. Gate 1 re-evaluated live.`,
+      });
+    },
+    [],
+  );
+
+  // Design parameter patch
+  const handleDesignPatch = useCallback(
+    (patch: Partial<HomeDesignModel>) => {
+      for (const [k, v] of Object.entries(patch)) {
+        if (typeof v === 'number' && (!Number.isFinite(v) || v < 0)) {
+          setLotValidationError(`Invalid negative or non-numeric value for ${k}.`);
+          return;
+        }
+      }
+      setLotValidationError(null);
+      setDesign((prev) => ({ ...prev, ...patch }));
+      if (
+        patch.roofType !== undefined ||
+        patch.roofColour !== undefined ||
+        patch.facadePalette !== undefined ||
+        patch.roofPitchDeg !== undefined
+      ) {
+        setScene((prev) => {
+          const next: ArchitecturalScene = {
+            ...prev,
+            roofType: patch.roofType ?? prev.roofType,
+            roofColour: patch.roofColour ?? prev.roofColour,
+            facadePalette: patch.facadePalette ?? prev.facadePalette,
+            roofPitchDeg: patch.roofPitchDeg ?? prev.roofPitchDeg,
+          };
+          pushSceneToPascal(next, lotRef.current, estateRef.current, projectNameRef.current);
+          return next;
+        });
+      }
+    },
+    [pushSceneToPascal],
+  );
+
+  const handleSceneStylePatch = useCallback(
+    (patch: Partial<ArchitecturalScene>) => {
+      setScene((prev) => {
+        const next = { ...prev, ...patch };
+        pushSceneToPascal(next, lotRef.current, estateRef.current, projectNameRef.current);
+        return next;
+      });
+    },
+    [pushSceneToPascal],
+  );
+
+  // 1-Click Dual-Gate AI Auto-Fix
+  const handleAutoFixAll = useCallback(() => {
+    const { nextDesign: fixed } = solveComplianceAutoFix(lot, estate, design);
+    const rebuilt = buildArchitecturalPreset(scene.typology, lot, estate);
+    const patchedScene: ArchitecturalScene = {
+      ...rebuilt,
+      roofType: fixed.roofType,
+      roofPitchDeg: fixed.roofPitchDeg,
+      roofColour: fixed.roofColour,
+      facadePalette: fixed.facadePalette,
+      drivewayWidthM: fixed.drivewayWidthM,
+      cornerArticulationEnabled: fixed.cornerArticulationEnabled,
+    };
+    setScene(patchedScene);
+    setDesign(fixed);
+    pushSceneToPascal(patchedScene, lot, estate, projectName);
+    setStatusBanner({
+      tone: 'ok',
+      text: 'Applied Dual-Gate Auto-Fix across Estate DAP & NCC 2022 Part H8. Pascal 3D model updated.',
+    });
+  }, [lot, estate, design, scene.typology, projectName, pushSceneToPascal]);
+
+  // Apply 1 of the 3 Generative Lot Solver schemes
+  const handleApplySolverOption = useCallback(
+    (opt: GenerativeLotOption) => {
+      const base = createInitialDesignForEstate(estate, lot);
+      const synced = syncSceneToComplianceModel(base, lot, opt.scene);
+      setScene(opt.scene);
+      setDesign(synced);
+      pushSceneToPascal(opt.scene, lot, estate, projectName);
+      setSolverOpen(false);
+      navigateTab('studio');
+      setStatusBanner({
+        tone: 'ok',
+        text: `Loaded Option ${opt.optionLetter} (${opt.title}) into Pascal 2D/3D Studio — Dual-Gate 100% PASS.`,
+      });
+    },
+    [estate, lot, projectName, pushSceneToPascal, navigateTab],
+  );
+
+  // AI Studio Partner prompt handler
+  const handleSendPrompt = useCallback(
+    (prompt: string) => {
+      const trimmed = prompt.trim();
+      if (!trimmed) {
+        setAiError('Please enter a design question or instruction for the AI Studio Partner.');
+        return;
+      }
+      if (aiBusy) return;
+      setAiError(null);
+      const userMsg: AiChatMessage = {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        content: trimmed,
+        timestamp: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, userMsg]);
+      setAiBusy(true);
+      void (async () => {
+        try {
+          const res = await queryAiDesignCopilot(trimmed, lot, estate, design, report);
+          const assistantMsg: AiChatMessage = {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            content: res.reply,
+            timestamp: new Date().toISOString(),
+            provider: res.provider,
+            proposedActionLabel: res.proposedActionLabel,
+            proposedPatch: res.proposedPatch,
+          };
+          setMessages((prev) => [...prev, assistantMsg]);
+        } catch (err) {
+          setAiError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to reach AI Studio Partner right now. Please retry.',
+          );
+        } finally {
+          setAiBusy(false);
+        }
+      })();
+    },
+    [aiBusy, lot, estate, design, report],
+  );
+
+  const handleApplyProposedPatch = useCallback(
+    (messageId: string, patch: Partial<HomeDesignModel>) => {
+      handleDesignPatch(patch);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, applied: true } : m)),
+      );
+      setStatusBanner({
+        tone: 'ok',
+        text: 'Applied AI Studio Partner recommendation to active home design.',
+      });
+    },
+    [handleDesignPatch],
+  );
+
+  // File Import handler (DXF / DWG / OpenBIM IFC via @pascal-app/ifc-converter / PDF / PNG / GeoJSON / KML)
+  const handleImportSuccess = useCallback(
+    (result: ImportExecutionResult) => {
+      setImportedAsset(result.asset);
+
+      let nextLot = lot;
+      if (result.suggestedLotPatch) {
+        const candidate = { ...lot, ...result.suggestedLotPatch };
+        if (!validateLotBounds(candidate.widthM, candidate.depthM)) {
+          nextLot = candidate;
+          setLot(candidate);
+        }
+      }
+
+      let nextEstate = estate;
+      if (result.extractedGuideline) {
+        nextEstate = result.extractedGuideline;
+        setEstate(result.extractedGuideline);
+      }
+
+      if (result.asset.pascalSceneGraph) {
+        const pg = result.asset.pascalSceneGraph as SceneGraph;
+        const extracted = extractArchitecturalSceneFromPascal(pg, nextLot, scene);
+        setScene(extracted);
+        setDesign((prev) =>
+          syncSceneToComplianceModel(
+            { ...prev, ...result.suggestedDesignPatch },
+            nextLot,
+            extracted,
+          ),
+        );
+        pushSceneToPascal(extracted, nextLot, nextEstate, projectName, pg);
+        setStatusBanner({
+          tone: 'ok',
+          text: result.plainEnglishSummary,
+        });
+        return;
+      }
+
+      if (result.asset.vectors && result.asset.vectors.length > 0) {
+        const dxfWalls = convertDxfVectorsToWalls(result.asset.vectors, 1);
+        if (dxfWalls.length > 0) {
+          const nextScene: ArchitecturalScene = {
+            ...scene,
+            walls: dxfWalls,
+          };
+          setScene(nextScene);
+          setDesign((prev) => syncSceneToComplianceModel(prev, nextLot, nextScene));
+          pushSceneToPascal(nextScene, nextLot, nextEstate, projectName);
+        }
+      } else if (result.suggestedDesignPatch) {
+        setDesign((prev) => ({ ...prev, ...result.suggestedDesignPatch }));
+      }
+
+      setStatusBanner({
+        tone: 'ok',
+        text: result.plainEnglishSummary,
+      });
+    },
+    [lot, estate, scene, projectName, pushSceneToPascal],
+  );
+
+  const handleConvertDxfToWalls = useCallback(() => {
+    if (!importedAsset?.vectors || importedAsset.vectors.length === 0) return;
+    const dxfWalls = convertDxfVectorsToWalls(importedAsset.vectors, 1);
+    if (dxfWalls.length === 0) return;
+    const nextScene: ArchitecturalScene = { ...scene, walls: dxfWalls };
+    setScene(nextScene);
+    setDesign((prev) => syncSceneToComplianceModel(prev, lot, nextScene));
+    pushSceneToPascal(nextScene, lot, estate, projectName);
+    navigateTab('studio');
+    setStatusBanner({
+      tone: 'ok',
+      text: `Converted ${dxfWalls.length} imported DXF wall segments into live Pascal 3D walls.`,
+    });
+  }, [importedAsset, scene, lot, estate, projectName, pushSceneToPascal, navigateTab]);
+
+  const handleSyncMapLabSample = useCallback(() => {
+    const sampleLot: LotGeometry = {
+      ...lot,
+      widthM: 16.0,
+      depthM: 32.0,
+      frontageType: 'corner',
+      balRating: 'BAL-12.5',
+      slopePct: 2.1,
+    };
+    setLot(sampleLot);
+    const nextScene = buildArchitecturalPreset(scene.typology, sampleLot, estate);
+    setScene(nextScene);
+    setDesign((prev) => syncSceneToComplianceModel(prev, sampleLot, nextScene));
+    pushSceneToPascal(nextScene, sampleLot, estate, projectName);
+    navigateTab('studio');
+    setStatusBanner({
+      tone: 'ok',
+      text: 'Synced sample 16m × 32m Corner Lot (BAL-12.5) from MapLab cadastre context.',
+    });
+  }, [lot, scene.typology, estate, projectName, pushSceneToPascal, navigateTab]);
+
+  // Idempotent Private Project Save
+  const handleSaveProject = useCallback(async () => {
+    if (!session || savingRef.current) return;
+    const nameErr = validateProjectNameInput(projectName);
+    if (nameErr) {
+      setStatusBanner({ tone: 'err', text: nameErr });
+      return;
+    }
+    const lotErr = validateLotBounds(lot.widthM, lot.depthM);
+    if (lotErr) {
+      setLotValidationError(lotErr);
+      setStatusBanner({ tone: 'err', text: lotErr });
+      return;
+    }
+
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const livePascalGraph = getLivePascalGraph();
+      const projectId =
+        activeProjectId ??
+        `proj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const idempotencyKey = activeProjectId
+        ? `update-${activeProjectId}`
+        : `create-${session.userId}-${projectName.trim().toLowerCase()}`;
+
+      const saved = await saveUserProjectIdempotent(
+        session,
+        {
+          id: projectId,
+          idempotencyKey,
+          name: projectName.trim(),
+          notes: projectNotes,
+          lot,
+          estate,
+          design,
+          scene,
+          pascalSceneGraph: livePascalGraph,
+          importedAssetMeta: importedAsset
+            ? {
+                id: importedAsset.id,
+                fileName: importedAsset.fileName,
+                format: importedAsset.format,
+                fileSizeBytes: importedAsset.fileSizeBytes,
+                importedAt: importedAsset.importedAt,
+                entityCount: importedAsset.entityCount,
+                layers: importedAsset.layers,
+                notes: importedAsset.notes,
+                opacity: importedAsset.opacity,
+                visible: importedAsset.visible,
+              }
+            : null,
+          complianceSummary: {
+            gfaSqm: report.totalGfaSqm,
+            squares: report.australianSquares,
+            gate1Passed: report.gate1FailCount === 0,
+            gate2Passed: report.gate2FailCount === 0,
+            overallScorePct: report.overallScorePct,
+          },
+        },
+        idempotencyKey,
+      );
+
+      setActiveProjectId(saved.id);
+      const updatedList = await listUserProjects(session);
+      setSavedProjects(updatedList);
+      setStatusBanner({
+        tone: 'ok',
+        text: `Saved "${saved.name}" to your private vault (${report.readyForSubmission ? 'Dual-Gate PASS' : 'Draft'}).`,
+      });
+    } catch (err) {
+      setStatusBanner({
+        tone: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Unable to save right now. Your active work has been preserved — please retry.',
+      });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }, [
+    session,
+    projectName,
+    projectNotes,
+    lot,
+    estate,
+    design,
+    scene,
+    activeProjectId,
+    importedAsset,
+    report,
+  ]);
+
+  const handleOpenSavedProject = useCallback(
+    (proj: SavedHomeProject) => {
+      setActiveProjectId(proj.id);
+      setProjectName(proj.name);
+      setProjectNotes(proj.notes);
+      setLot(proj.lot);
+      setEstate(proj.estate);
+      setDesign(proj.design);
+      const restoredScene =
+        proj.scene ?? buildArchitecturalPreset('pavilion-4bed', proj.lot, proj.estate);
+      setScene(restoredScene);
+      pushSceneToPascal(
+        restoredScene,
+        proj.lot,
+        proj.estate,
+        proj.name,
+        (proj.pascalSceneGraph as SceneGraph | undefined) ?? null,
+      );
+      navigateTab('studio');
+      setStatusBanner({ tone: 'ok', text: `Opened "${proj.name}" in Pascal 2D/3D Studio.` });
+    },
+    [pushSceneToPascal, navigateTab],
+  );
+
+  const handleDeleteSavedProject = useCallback(
+    async (projectId: string) => {
+      if (!session) return;
+      await deleteUserProject(session, projectId);
+      const updated = await listUserProjects(session);
+      setSavedProjects(updated);
+      if (activeProjectId === projectId) setActiveProjectId(null);
+    },
+    [session, activeProjectId],
+  );
+
+  // 1-Click 4-Sheet Landscape A3 Council / DAP PDF Export
+  const handleDownloadA3DrawingSet = useCallback(async () => {
+    try {
+      const { downloadCouncilA3DrawingSetPdf } = await import(
+        '../../engines/export/a3DrawingSetExport'
+      );
+      downloadCouncilA3DrawingSetPdf(projectName, lot, estate, scene, metrics, report);
+      setStatusBanner({
+        tone: 'ok',
+        text: '4-Sheet Landscape A3 Council / DAP Drawing Set (.PDF) downloaded.',
+      });
+    } catch {
+      setStatusBanner({
+        tone: 'err',
+        text: 'Unable to build the 4-Sheet A3 PDF right now. Please retry.',
+      });
+    }
+  }, [projectName, lot, estate, scene, metrics, report]);
+
+  // 1-Click ArchViz Presentation Plate directly from Pascal's live 3D Canvas
+  const handleCaptureArchVizPlate = useCallback(async () => {
+    const canvas =
+      document.querySelector<HTMLCanvasElement>('[data-pascal-viewer-3d] canvas') ??
+      document.querySelector<HTMLCanvasElement>('canvas');
+    if (!canvas) {
+      setStatusBanner({
+        tone: 'err',
+        text: 'Switch to a 3D view before capturing an ArchViz Presentation Plate.',
+      });
+      return;
+    }
+    try {
+      const srcUrl = canvas.toDataURL('image/png');
+      const plate = document.createElement('canvas');
+      plate.width = 1600;
+      plate.height = 960;
+      const ctx = plate.getContext('2d');
+      if (!ctx) return;
+
+      ctx.fillStyle = '#f5f4ef';
+      ctx.fillRect(0, 0, plate.width, plate.height);
+
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.addEventListener('load', () => resolve(), { once: true });
+        img.addEventListener('error', () => reject(new Error('Snapshot capture failed')), {
+          once: true,
+        });
+        img.src = srcUrl;
+      });
+
+      ctx.save();
+      ctx.filter = 'contrast(1.06) saturate(1.08)';
+      ctx.drawImage(img, 36, 36, 1528, 804);
+      ctx.restore();
+      ctx.strokeStyle = '#18181b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(36, 36, 1528, 804);
+
+      ctx.fillStyle = '#18181b';
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.fillText(projectName.toUpperCase(), 40, 885);
+      ctx.fillStyle = '#57534e';
+      ctx.font = '15px ui-monospace, monospace';
+      ctx.fillText(
+        `${estate.estateName} (${lot.state}) · ${lot.widthM}m × ${lot.depthM}m · GFA ${report.totalGfaSqm} m² (${report.australianSquares} sq) · QS AUD $${report.estimatedBuildCostAud.toLocaleString('en-AU')}`,
+        40,
+        916,
+      );
+
+      ctx.fillStyle = report.readyForSubmission ? '#15803d' : '#b45309';
+      ctx.font = 'bold 16px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(
+        report.readyForSubmission
+          ? 'DUAL-GATE DAP + NCC 2022 PASS · PASCAL 3D ENGINE'
+          : `${report.gate1FailCount + report.gate2FailCount} COMPLIANCE ITEM(S) OPEN`,
+        1560,
+        896,
+      );
+
+      let finalUrl = plate.toDataURL('image/png');
+      let provider = 'Pascal 3D ArchViz Studio Plate';
+
+      try {
+        const res = await fetch('/api/ai-render', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageDataUrl: finalUrl,
+            style: studioTheme === 'graphite' ? 'golden-dusk' : 'pbr-daylight',
+            summary: `${projectName} on ${estate.estateName} (${lot.state})`,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { provider?: string; imageDataUrl?: string };
+          if (data.imageDataUrl) {
+            finalUrl = data.imageDataUrl;
+            provider = 'Cloud Photoreal + Pascal 3D Plate';
+          }
+        }
+      } catch {
+        // Stay with high-res browser graded plate
+      }
+
+      setPlatePreview({
+        dataUrl: finalUrl,
+        provider,
+        fileName: `${projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-archviz-plate.png`,
+      });
+    } catch {
+      setStatusBanner({
+        tone: 'err',
+        text: 'Unable to capture the 3D viewport plate right now. Please retry.',
+      });
+    }
+  }, [projectName, estate.estateName, lot, report, studioTheme]);
+
+  // Context value powering our custom Pascal v2 sidebar tabs & viewer toolbars
+  const studioContextValue = useMemo<HomeLabStudioContextValue>(
+    () => ({
+      lot,
+      estate,
+      design,
+      scene,
+      metrics,
+      report,
+      overlookingAlerts: metrics.upperOverlookingAlerts,
+      lifecycleStage,
+      lotValidationError,
+      messages,
+      aiBusy,
+      aiError,
+      showB17Prism,
+      setShowB17Prism,
+      onSelectPreset: handleSelectPreset,
+      onLotChange: handleLotChange,
+      onStateChange: handleStateChange,
+      onDesignPatch: handleDesignPatch,
+      onSceneStylePatch: handleSceneStylePatch,
+      onOpenEstatesTab: () => navigateTab('estates'),
+      onOpenSolverModal: () => setSolverOpen(true),
+      onCaptureArchVizPlate: () => void handleCaptureArchVizPlate(),
+      onSendPrompt: handleSendPrompt,
+      onApplyProposedPatch: handleApplyProposedPatch,
+      onAutoFixAll: handleAutoFixAll,
+    }),
+    [
+      lot,
+      estate,
+      design,
+      scene,
+      metrics,
+      report,
+      lifecycleStage,
+      lotValidationError,
+      messages,
+      aiBusy,
+      aiError,
+      showB17Prism,
+      handleSelectPreset,
+      handleLotChange,
+      handleStateChange,
+      handleDesignPatch,
+      handleSceneStylePatch,
+      navigateTab,
+      handleCaptureArchVizPlate,
+      handleSendPrompt,
+      handleApplyProposedPatch,
+      handleAutoFixAll,
+    ],
+  );
+
+  // Pascal v2 Sidebar Tabs combining Australian Studio panels + native Pascal BIM tools
+  const sidebarTabs = useMemo<(SidebarTab & { component: React.ComponentType })[]>(
+    () => [
+      {
+        id: 'homelab-audit',
+        label: 'Audit & AI',
+        section: 'Australian Studio',
+        component: HomeLabAuditTabPanel,
+        mobileDefaultSnap: 0.4,
+        icon: <ShieldCheck className="h-4 w-4 text-[var(--studio-accent)]" />,
+        mobileIcon: <ShieldCheck className="h-5 w-5" />,
+      },
+      {
+        id: 'homelab-brief',
+        label: 'Brief & Lot',
+        section: 'Australian Studio',
+        component: HomeLabBriefTabPanel,
+        mobileDefaultSnap: 0.4,
+        icon: <SlidersHorizontal className="h-4 w-4" />,
+        mobileIcon: <SlidersHorizontal className="h-5 w-5" />,
+      },
+      {
+        id: 'build',
+        label: 'Build',
+        section: 'Pascal 3D BIM',
+        component: PascalBuildToolsPanel,
+        mobileDefaultSnap: 0.4,
+        icon: <Hammer className="h-4 w-4" />,
+        mobileIcon: <Hammer className="h-5 w-5" />,
+      },
+      {
+        id: 'paint',
+        label: 'Paint',
+        section: 'Pascal 3D BIM',
+        component: PascalPaintToolsPanel,
+        mobileDefaultSnap: 0.4,
+        icon: <Palette className="h-4 w-4" />,
+        mobileIcon: <Palette className="h-5 w-5" />,
+      },
+      {
+        id: 'items',
+        label: 'Items',
+        section: 'Pascal 3D BIM',
+        component: PascalItemsCatalogPanel,
+        mobileDefaultSnap: 0.4,
+        icon: <Package className="h-4 w-4" />,
+        mobileIcon: <Package className="h-5 w-5" />,
+      },
+      {
+        id: 'site',
+        label: 'Scene',
+        section: 'Pascal 3D BIM',
+        component: () => null, // Built-in Pascal SitePanel
+        mobileDefaultSnap: 0.4,
+        icon: <Layers className="h-4 w-4" />,
+        mobileIcon: <Layers className="h-5 w-5" />,
+      },
+      {
+        id: 'settings',
+        label: 'Config',
+        section: 'Pascal 3D BIM',
+        component: () => null, // Built-in Pascal SettingsPanel
+        mobileDefaultSnap: 0.4,
+        icon: <Settings className="h-4 w-4" />,
+        mobileIcon: <Settings className="h-5 w-5" />,
+      },
+    ],
+    [],
+  );
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--studio-canvas)] text-[var(--studio-ink-muted)] text-xs font-mono">
+        Preparing HomeLab. DA · Pascal 3D BIM Studio...
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <AuthWelcomeScreen
+        accessDeniedNotice={authNotice}
+        onAuthenticated={(s) => {
+          setSession(s);
+          setAuthNotice(null);
+        }}
+      />
+    );
+  }
+
+  const mgaZone = getMga2020FromLng(estate.lng);
+  const failCount = report.gate1FailCount + report.gate2FailCount;
+
+  // Stage Overlay for non-3D workspaces (keeps Pascal's WebGPU/WebGL canvas alive underneath!)
+  const stageOverlay =
+    activeTab === 'studio' ? undefined : (
+      <div className="h-full w-full overflow-y-auto bg-[var(--studio-canvas)] p-3 sm:p-5">
+        <div className="mx-auto max-w-7xl">
+          {activeTab === 'elevations' && (
+            <ElevationsAndSectionView
+              estate={estate}
+              lot={lot}
+              onExportA3Set={() => void handleDownloadA3DrawingSet()}
+              projectName={projectName}
+              report={report}
+              scene={scene}
+              theme={studioTheme}
+            />
+          )}
+          {activeTab === 'schedules' && (
+            <SchedulesAndQsPanel metrics={metrics} scene={scene} />
+          )}
+          {activeTab === 'estates' && (
+            <EstateDiscoveryPanel
+              activeEstate={estate}
+              lot={lot}
+              onChangeState={handleStateChange}
+              onSelectEstate={handleSelectEstate}
+              onUpdateEstateRules={handleUpdateEstateRules}
+            />
+          )}
+          {activeTab === 'imports' && (
+            <ImportHubPanel
+              importedAsset={importedAsset}
+              lot={lot}
+              onClearImport={() => setImportedAsset(null)}
+              onConvertDxfToWalls={handleConvertDxfToWalls}
+              onImportSuccess={handleImportSuccess}
+              onSyncMapLabSample={handleSyncMapLabSample}
+            />
+          )}
+          {activeTab === 'exports' && (
+            <ExportsAndHistoryPanel
+              activeProjectId={activeProjectId}
+              design={design}
+              estate={estate}
+              loadingProjects={loadingProjects}
+              lot={lot}
+              metrics={metrics}
+              onDeleteProject={handleDeleteSavedProject}
+              onOpenCompanion={openCompanionApp}
+              onOpenProject={handleOpenSavedProject}
+              projectName={projectName}
+              report={report}
+              savedProjects={savedProjects}
+              scene={scene}
+            />
+          )}
+        </div>
+      </div>
+    );
+
+  // Commercial Studio Navbar mounted directly above Pascal Editor for 100% desktop + mobile parity
+  const studioNavbar = (
+    <header className="shrink-0 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-ink)]">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-2.5 sm:px-3.5 py-1.5">
+        <div className="order-1 flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-[var(--studio-ink)] text-[var(--studio-surface)] flex items-center justify-center shrink-0">
+            <Compass className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-xs sm:text-sm tracking-tight">HomeLab. DA</span>
+              <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--studio-surface-2)] border border-[var(--studio-border)] font-mono text-[9px] text-[var(--studio-ink-muted)]">
+                {lot.state} · MGA{mgaZone.mgaZone} · PASCAL BIM
+              </span>
+            </div>
+            <input
+              aria-label="Project Name"
+              type="text"
+              value={projectName}
+              onChange={(e) => setProjectName(e.target.value)}
+              maxLength={160}
+              className="w-36 sm:w-64 bg-transparent text-[11px] text-[var(--studio-ink-muted)] focus:text-[var(--studio-ink)] focus:outline-none truncate"
+            />
+          </div>
+        </div>
+
+        <nav
+          aria-label="Studio Workspaces"
+          className="order-3 lg:order-2 flex w-full lg:w-auto items-center gap-1 overflow-x-auto no-scrollbar max-w-full py-0.5"
+        >
+          {(
+            [
+              ['studio', '3D & 2D Studio'],
+              ['elevations', 'Elevations & A–A’'],
+              ['schedules', 'Schedules & QS'],
+              ['estates', 'Trading Estates'],
+              ['imports', 'CAD / BIM Imports'],
+              ['exports', 'Exports & History'],
+            ] as const
+          ).map(([tabKey, label]) => (
+            <button
+              key={tabKey}
+              type="button"
+              onClick={() => navigateTab(tabKey)}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap cursor-pointer ${
+                activeTab === tabKey
+                  ? 'bg-[var(--studio-ink)] text-[var(--studio-surface)] font-semibold'
+                  : 'text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] hover:bg-[var(--studio-surface-2)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="order-2 lg:order-3 flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSolverOpen(true)}
+            className="hidden md:inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg border border-[var(--studio-accent)] bg-[var(--studio-surface-2)] text-[var(--studio-accent)] hover:bg-[var(--studio-accent)] hover:text-[var(--studio-accent-ink)] text-[11px] font-semibold cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Solve Lot (3 Options)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStudioTheme((t) => (t === 'paper' ? 'graphite' : 'paper'))}
+            title="Toggle Architectural Paper / Warm Graphite Theme"
+            className="h-8 w-8 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-2)] flex items-center justify-center text-[var(--studio-ink)] hover:opacity-80 cursor-pointer"
+          >
+            {studioTheme === 'paper' ? (
+              <Moon className="w-3.5 h-3.5" />
+            ) : (
+              <Sun className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSaveProject()}
+            className="inline-flex h-8 items-center gap-1.5 px-3 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] text-xs font-semibold hover:opacity-90 disabled:opacity-60 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{saving ? 'Saving...' : 'Save Design'}</span>
+          </button>
+
+          <button
+            type="button"
+            title={`Sign out (${session.email})`}
+            aria-label="Sign out"
+            onClick={() => {
+              signOutUser();
+              setSession(null);
+            }}
+            className="h-8 w-8 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-2)] flex items-center justify-center text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Row 2: Practice Depth + Live Architectural Telemetry Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--studio-border)] bg-[var(--studio-surface-2)]/60 px-2.5 sm:px-3.5 py-1 text-[11px]">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <span className="hidden md:inline font-mono text-[10px] uppercase tracking-wider text-[var(--studio-ink-muted)]">
+            Practice Depth:
+          </span>
+          <div className="hidden sm:flex items-center gap-1">
+            {PRACTICE_STAGES.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setLifecycleStage(st.id)}
+                className={`px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer ${
+                  lifecycleStage === st.id
+                    ? 'bg-[var(--studio-surface)] text-[var(--studio-ink)] border border-[var(--studio-border-strong)] font-semibold'
+                    : 'text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+          <select
+            aria-label="Practice Depth"
+            value={lifecycleStage}
+            onChange={(e) => setLifecycleStage(e.target.value as LifecycleStage)}
+            className="sm:hidden rounded border border-[var(--studio-border)] bg-[var(--studio-surface)] px-1.5 py-0.5 text-[10px] text-[var(--studio-ink)]"
+          >
+            {PRACTICE_STAGES.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.short}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--studio-ink-muted)]">
+          <span>
+            <strong className="text-[var(--studio-ink)]">{report.totalGfaSqm} m²</strong> (
+            {report.australianSquares} sq)
+          </span>
+          <span>·</span>
+          <span>Cover {report.siteCoveragePct}%</span>
+          <span className="hidden sm:inline">·</span>
+          <span className="hidden sm:inline">
+            QS{' '}
+            <strong className="text-[var(--studio-ink)]">
+              ${report.estimatedBuildCostAud.toLocaleString('en-AU')}
+            </strong>
+          </span>
+          <span>·</span>
+          <span
+            className="inline-flex items-center gap-1 font-semibold"
+            style={{ color: report.readyForSubmission ? 'var(--studio-ok)' : 'var(--studio-err)' }}
+          >
+            {report.readyForSubmission ? (
+              <>
+                <CheckCircle2 className="w-3 h-3" />
+                DUAL-GATE PASS
+              </>
+            ) : (
+              <>
+                <Building2 className="w-3 h-3" />
+                {failCount} ALERT{failCount === 1 ? '' : 'S'}
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+
+      {statusBanner && (
+        <div
+          role={statusBanner.tone === 'err' ? 'alert' : 'status'}
+          className="flex items-center justify-between gap-2 border-t px-3 py-1.5 text-xs"
+          style={{
+            borderColor:
+              statusBanner.tone === 'err'
+                ? 'var(--studio-err)'
+                : statusBanner.tone === 'ok'
+                  ? 'var(--studio-ok)'
+                  : 'var(--studio-border)',
+            backgroundColor:
+              statusBanner.tone === 'err'
+                ? 'var(--studio-err-bg)'
+                : statusBanner.tone === 'ok'
+                  ? 'var(--studio-ok-bg)'
+                  : 'var(--studio-surface-2)',
+            color:
+              statusBanner.tone === 'err'
+                ? 'var(--studio-err)'
+                : statusBanner.tone === 'ok'
+                  ? 'var(--studio-ok)'
+                  : 'var(--studio-ink)',
+          }}
+        >
+          <span>{statusBanner.text}</span>
+          <button
+            type="button"
+            aria-label="Dismiss status notice"
+            onClick={() => setStatusBanner(null)}
+            className="p-0.5 hover:opacity-75 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+    </header>
+  );
+
+  return (
+    <HomeLabStudioContext.Provider value={studioContextValue}>
+      <div
+        className={`flex flex-col h-dvh w-screen overflow-hidden bg-[var(--studio-canvas)] text-[var(--studio-ink)] ${
+          studioTheme === 'graphite' ? 'dark theme-graphite' : ''
+        }`}
+      >
+        {studioNavbar}
+
+        <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+          <div
+            aria-hidden={activeTab !== 'studio'}
+            className={
+              activeTab === 'studio'
+                ? 'h-full w-full'
+                : 'h-full w-full invisible pointer-events-none'
+            }
+          >
+            <Editor
+              columnTabId="homelab-audit"
+              disablePostFx={false}
+              floorplanSceneSlot={
+                <PascalLotOverlay2D lot={lot} report={report} sceneData={scene} />
+              }
+              guardAgainstSceneWipe
+              layoutVersion="v2"
+              navbarSlot={null}
+              onLoad={handlePascalLoad}
+              onLoaderChange={handlePascalLoaderChange}
+              onSave={async () => {
+                // Host manages explicit private account-isolated saves via Save Design button
+              }}
+              projectId={activeProjectId ?? 'homelab-active'}
+              projectName={projectName}
+              sidebarTabs={sidebarTabs}
+              viewerSceneSlot={
+                <PascalResCodeOverlay3D
+                  key={overlaySyncTick}
+                  lot={lot}
+                  report={report}
+                  sceneData={scene}
+                  showB17Prism={showB17Prism}
+                />
+              }
+              viewerToolbarLeft={activeTab === 'studio' ? <PascalViewerToolbarLeft /> : null}
+              viewerToolbarRight={activeTab === 'studio' ? <PascalViewerToolbarRight /> : null}
+            />
+          </div>
+
+          {/* Non-3D commercial workspaces sit cleanly at z-[80] above Pascal's mobile bottom sheet & dock */}
+          {stageOverlay && (
+            <div className="absolute inset-0 z-[80] overflow-hidden bg-[var(--studio-canvas)]">
+              {stageOverlay}
+            </div>
+          )}
+        </div>
+
+        {solverOpen && (
+          <LotSolverModal
+            estate={estate}
+            lot={lot}
+            onApplyOption={handleApplySolverOption}
+            onClose={() => setSolverOpen(false)}
+            options={solverOptions}
+          />
+        )}
+
+        {platePreview && (
+          <div
+            aria-label="ArchViz Presentation Plate Preview"
+            aria-modal="true"
+            role="dialog"
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-4xl rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-3 shadow-2xl">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[var(--studio-accent)]" />
+                  <div>
+                    <div className="text-sm font-semibold text-[var(--studio-ink)]">
+                      Architectural Presentation Plate
+                    </div>
+                    <div className="text-[11px] font-mono text-[var(--studio-ink-muted)]">
+                      {platePreview.provider} · 1600 × 960 PNG
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    download={platePreview.fileName}
+                    href={platePreview.dataUrl}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--studio-accent)] text-[var(--studio-accent-ink)] text-xs font-semibold hover:opacity-90"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download Plate .PNG
+                  </a>
+                  <button
+                    type="button"
+                    aria-label="Close plate preview"
+                    onClick={() => setPlatePreview(null)}
+                    className="p-1.5 rounded-lg border border-[var(--studio-border)] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <img
+                alt="High-resolution graded architectural presentation plate"
+                className="w-full h-auto rounded-lg border border-[var(--studio-border)] shadow-sm"
+                src={platePreview.dataUrl}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </HomeLabStudioContext.Provider>
+  );
+}

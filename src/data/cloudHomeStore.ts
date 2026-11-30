@@ -28,8 +28,8 @@ interface LocalAccountRecord {
 }
 
 function getSupabaseEnv(): { url: string; anonKey: string } | null {
-  const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
-  const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!url || !anonKey || !url.startsWith('https://')) return null;
   return { url: url.replace(/\/+$/, ''), anonKey };
 }

@@ -31,12 +31,12 @@ jobs:
       - name: Vitest architectural, compliance & privacy suite
         run: npm run test
 
-      - name: Production Vite build
+      - name: Production Next.js 16 build
         run: npm run build
 
       - name: Verify zero hardcoded localhost links in app & API
         run: |
-          if grep -rnE "localhost|127\.0\.0\.1" src/ api/ index.html vercel.json; then
+          if grep -rnE "localhost|127\.0\.0\.1" src/ next.config.ts vercel.json; then
             echo "Found forbidden localhost reference in production code!"
             exit 1
           fi

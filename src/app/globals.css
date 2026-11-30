@@ -1,0 +1,224 @@
+@import "tailwindcss";
+@import "@pascal-app/viewer/ui/theme.css";
+@source "../../node_modules/@pascal-app/editor/src";
+@source "../../node_modules/@pascal-app/viewer/dist/ui";
+@source "../../node_modules/@pascal-app/nodes/dist";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --radius: 0.625rem;
+  /* HomeLab. DA Architectural Paper Studio Tokens */
+  --studio-bg: #f5f4ef;
+  --studio-surface: #ffffff;
+  --studio-surface-2: #efede6;
+  --studio-border: #ddd9ce;
+  --studio-border-strong: #c5c0b2;
+  --studio-ink: #18181b;
+  --studio-ink-muted: #57534e;
+  --studio-ink-soft: #78716c;
+  --studio-accent: #c2512d;
+  --studio-accent-hover: #a84222;
+  --studio-accent-ink: #ffffff;
+  --studio-canvas: #faf9f5;
+  --studio-grid-minor: rgba(24, 24, 27, 0.045);
+  --studio-grid-major: rgba(24, 24, 27, 0.10);
+  --studio-ok: #15803d;
+  --studio-ok-bg: rgba(21, 128, 61, 0.10);
+  --studio-warn: #b45309;
+  --studio-warn-bg: rgba(180, 83, 9, 0.11);
+  --studio-err: #b91c1c;
+  --studio-err-bg: rgba(185, 28, 28, 0.10);
+
+  /* Harmonized Pascal Editor v2 Tokens (Architectural Paper) */
+  --background: #ffffff;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #18181b;
+  --primary-foreground: #faf9f5;
+  --secondary: #efede6;
+  --secondary-foreground: #18181b;
+  --muted: #efede6;
+  --muted-foreground: #57534e;
+  --accent: #efede6;
+  --accent-foreground: #18181b;
+  --destructive: #b91c1c;
+  --border: #ddd9ce;
+  --input: #c5c0b2;
+  --ring: #c2512d;
+  --sidebar: #f5f4ef;
+  --sidebar-foreground: #18181b;
+  --sidebar-primary: #c2512d;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #efede6;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #ddd9ce;
+  --sidebar-ring: #c2512d;
+  color-scheme: light;
+}
+
+.dark,
+.theme-graphite {
+  --studio-bg: #141517;
+  --studio-surface: #1b1d20;
+  --studio-surface-2: #23262a;
+  --studio-border: #2e3238;
+  --studio-border-strong: #434852;
+  --studio-ink: #f4f3ef;
+  --studio-ink-muted: #a8a6a1;
+  --studio-ink-soft: #7c7a75;
+  --studio-accent: #d96b43;
+  --studio-accent-hover: #e57c56;
+  --studio-accent-ink: #141517;
+  --studio-canvas: #17191c;
+  --studio-grid-minor: rgba(244, 243, 239, 0.035);
+  --studio-grid-major: rgba(244, 243, 239, 0.08);
+  --studio-ok: #34d399;
+  --studio-ok-bg: rgba(52, 211, 153, 0.12);
+  --studio-warn: #fbbf24;
+  --studio-warn-bg: rgba(251, 191, 36, 0.13);
+  --studio-err: #fb7185;
+  --studio-err-bg: rgba(251, 113, 133, 0.14);
+
+  /* Harmonized Pascal Editor v2 Tokens (Warm Graphite) */
+  --background: #1b1d20;
+  --foreground: #f4f3ef;
+  --card: #1b1d20;
+  --card-foreground: #f4f3ef;
+  --popover: #1b1d20;
+  --popover-foreground: #f4f3ef;
+  --primary: #f4f3ef;
+  --primary-foreground: #141517;
+  --secondary: #23262a;
+  --secondary-foreground: #f4f3ef;
+  --muted: #23262a;
+  --muted-foreground: #a8a6a1;
+  --accent: #23262a;
+  --accent-foreground: #f4f3ef;
+  --destructive: #fb7185;
+  --border: #2e3238;
+  --input: #434852;
+  --ring: #d96b43;
+  --sidebar: #141517;
+  --sidebar-foreground: #f4f3ef;
+  --sidebar-primary: #d96b43;
+  --sidebar-primary-foreground: #141517;
+  --sidebar-accent: #23262a;
+  --sidebar-accent-foreground: #f4f3ef;
+  --sidebar-border: #2e3238;
+  --sidebar-ring: #d96b43;
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    min-height: 100%;
+    background-color: var(--studio-bg);
+    color: var(--studio-ink);
+    font-family: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button,
+  [role="button"],
+  a {
+    cursor: pointer;
+  }
+}
+
+.drafting-paper-grid {
+  background-color: var(--studio-canvas);
+  background-image:
+    linear-gradient(to right, var(--studio-grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--studio-grid-minor) 1px, transparent 1px),
+    linear-gradient(to right, var(--studio-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--studio-grid-major) 1px, transparent 1px);
+  background-size: 16px 16px, 16px 16px, 80px 80px, 80px 80px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--studio-border-strong);
+  border-radius: 9999px;
+}
+
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+  animation-duration: 0.01ms !important;
+}
+
+/* Mobile 390px studio craft: keep Pascal floating tool-dock clear of 2D Floor plan / Site plan pill */
+@media (max-width: 767px) {
+  [data-surface="tool-dock"] {
+    bottom: 3.4rem !important;
+    transform: translateX(-50%) scale(0.84) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
