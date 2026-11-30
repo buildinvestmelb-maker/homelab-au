@@ -2,16 +2,21 @@ import { useCallback, useEffect, useRef } from 'react';
 import {
   getMga2020FromLng,
   type ChildToHostMessage,
+  type CompanionAppId,
   type HostToChildMessage,
+  type OSTheme,
   type SiteProject,
 } from './types';
 import type { ComplianceReport, HomeDesignModel, LotGeometry } from '../types/homeDesign';
 
 const APP_ID = 'homelab-au' as const;
 
-function isHostToChildMessage(data: unknown): data is HostToChildMessage {
+export function isHostToChildMessage(data: unknown): data is HostToChildMessage {
   if (!data || typeof data !== 'object') return false;
   const msg = data as Record<string, unknown>;
+  if (msg.type === 'OS_THEME_SYNC') {
+    return msg.theme === 'dark' || msg.theme === 'light';
+  }
   return (
     msg.type === 'OS_INIT' ||
     msg.type === 'OS_PROJECT_SYNC' ||
@@ -28,6 +33,7 @@ export interface UseHomeLabBridgeParams {
   onInboundProject: (project: SiteProject) => void;
   onRenderStateChange: (active: boolean) => void;
   onBridgeModeChange: (embedded: boolean) => void;
+  onThemeChange?: (theme: OSTheme) => void;
 }
 
 export function useOSBridge({
@@ -38,6 +44,7 @@ export function useOSBridge({
   onInboundProject,
   onRenderStateChange,
   onBridgeModeChange,
+  onThemeChange,
 }: UseHomeLabBridgeParams) {
   const hostOriginRef = useRef<string>('*');
   const lastPatchHashRef = useRef<string>('');
@@ -72,8 +79,17 @@ export function useOSBridge({
       }
       const msg = event.data;
       if (msg.type === 'OS_INIT') {
-        onRenderStateChange(msg.active);
+        if (msg.theme === 'dark' || msg.theme === 'light') {
+          onThemeChange?.(msg.theme);
+        }
+        if (typeof msg.active === 'boolean') {
+          onRenderStateChange(msg.active);
+        }
         if (msg.project) onInboundProject(msg.project);
+      } else if (msg.type === 'OS_THEME_SYNC') {
+        if (msg.theme === 'dark' || msg.theme === 'light') {
+          onThemeChange?.(msg.theme);
+        }
       } else if (msg.type === 'OS_PROJECT_SYNC') {
         if (msg.sourceAppId !== APP_ID && msg.project) {
           onInboundProject(msg.project);
@@ -91,7 +107,7 @@ export function useOSBridge({
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('message', onMessage);
     };
-  }, [onBridgeModeChange, onInboundProject, onRenderStateChange, postToParent]);
+  }, [onBridgeModeChange, onInboundProject, onRenderStateChange, onThemeChange, postToParent]);
 
   // Debounced outbound PROJECT_PATCH syncing live home massing & build cost to devaware-os
   useEffect(() => {
@@ -143,7 +159,7 @@ export function useOSBridge({
   }, [design.storeys, lot, postToParent, projectName, report]);
 
   const openCompanionApp = useCallback(
-    (targetAppId: 'cutsheet-au' | 'enviro-sim-au' | 'feaso-os' | 'formgen-au') => {
+    (targetAppId: CompanionAppId) => {
       postToParent({
         type: 'OPEN_APP',
         targetAppId,

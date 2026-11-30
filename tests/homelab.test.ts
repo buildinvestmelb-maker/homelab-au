@@ -469,3 +469,140 @@ describe('HomeLab. DA — Private Data Wall & Idempotent Save Protection', () =>
   });
 });
 
+describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handoffs', () => {
+  it('validates OS_INIT and OS_THEME_SYNC messages via isHostToChildMessage', async () => {
+    const { isHostToChildMessage } = await import('../src/bridge/useOSBridge');
+
+    expect(isHostToChildMessage({ type: 'OS_INIT', theme: 'light', active: true })).toBe(true);
+    expect(isHostToChildMessage({ type: 'OS_INIT', theme: 'dark', active: true })).toBe(true);
+    expect(isHostToChildMessage({ type: 'OS_THEME_SYNC', theme: 'light' })).toBe(true);
+    expect(isHostToChildMessage({ type: 'OS_THEME_SYNC', theme: 'dark' })).toBe(true);
+    expect(isHostToChildMessage({ type: 'OS_THEME_SYNC', theme: 'sepia' })).toBe(false);
+    expect(isHostToChildMessage({ type: 'UNKNOWN_EVENT' })).toBe(false);
+    expect(isHostToChildMessage(null)).toBe(false);
+  });
+
+  it('syncs theme on OS_INIT and OS_THEME_SYNC and dispatches OPEN_APP for all Lab Computer companions', async () => {
+    const React = await import('react');
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    const { useOSBridge } = await import('../src/bridge/useOSBridge');
+    type CompanionAppId = import('../src/bridge/types').CompanionAppId;
+
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: (msg: unknown) => {
+        posted.push(msg);
+      },
+    } as unknown as Window;
+
+    const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: mockParent,
+    });
+
+    const receivedThemes: Array<'dark' | 'light'> = [];
+    let openCompanion: ((appId: CompanionAppId) => void) | null = null;
+
+    const estate = ACTIVE_TRADING_ESTATES[0];
+    const lot = makeLot('VIC', 14, 32);
+    const design = createInitialDesignForEstate(estate, lot);
+    const report = evaluateDualGateCompliance(lot, estate, design);
+
+    function BridgeHarness() {
+      const { openCompanionApp } = useOSBridge({
+        projectName: 'Lab Computer Test Residence',
+        lot,
+        design,
+        report,
+        onInboundProject: () => {},
+        onRenderStateChange: () => {},
+        onBridgeModeChange: () => {},
+        onThemeChange: (theme) => {
+          receivedThemes.push(theme);
+        },
+      });
+      openCompanion = openCompanionApp;
+      return null;
+    }
+
+    const originalActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(React.createElement(BridgeHarness));
+      });
+
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'OS_INIT', active: true, appId: 'homelab-au', windowId: 'w0' },
+          }),
+        );
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'OS_INIT', theme: 'light', active: true, appId: 'homelab-au', windowId: 'w1' },
+          }),
+        );
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'OS_THEME_SYNC', theme: 'dark' },
+          }),
+        );
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'OS_THEME_SYNC', theme: 'light' },
+          }),
+        );
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'OS_THEME_SYNC', theme: 'invalid' },
+          }),
+        );
+      });
+
+      expect(receivedThemes).toEqual(['light', 'dark', 'light']);
+
+      const targets: CompanionAppId[] = [
+        'feasolab-au',
+        'property-ai-academy',
+        'feaso-os',
+        'cutsheet-au',
+        'enviro-sim-au',
+        'formgen-au',
+      ];
+      await act(async () => {
+        for (const target of targets) {
+          openCompanion?.(target);
+        }
+      });
+
+      const openedIds = posted
+        .filter(
+          (m): m is { type: 'OPEN_APP'; targetAppId: string } =>
+            Boolean(m && typeof m === 'object' && (m as Record<string, unknown>).type === 'OPEN_APP'),
+        )
+        .map((m) => m.targetAppId);
+
+      expect(openedIds).toEqual(targets);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+        originalActEnv;
+      if (originalParentDescriptor) {
+        Object.defineProperty(window, 'parent', originalParentDescriptor);
+      }
+    }
+  });
+});
+

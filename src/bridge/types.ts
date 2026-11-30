@@ -146,16 +146,27 @@ export type ChildToHostMessage =
       message?: string;
     };
 
+export type OSTheme = 'dark' | 'light';
+
+export type CompanionAppId =
+  | 'cutsheet-au'
+  | 'enviro-sim-au'
+  | 'feaso-os'
+  | 'feasolab-au'
+  | 'formgen-au'
+  | 'property-ai-academy';
+
 export type HostToChildMessage =
   | {
       type: 'OS_INIT';
-      theme: 'dark';
+      theme?: OSTheme;
       project: SiteProject;
       active: boolean;
       appId: string;
       windowId: string;
       payload?: Record<string, unknown>;
     }
+  | { type: 'OS_THEME_SYNC'; theme: OSTheme }
   | { type: 'OS_PAYLOAD'; payload: Record<string, unknown> }
   | {
       type: 'OS_PROJECT_SYNC';
