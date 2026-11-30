@@ -222,21 +222,21 @@ export function solveThreeArchitecturalOptions(
       'A',
       optATitle,
       'Owner-Occupier · Low $/m²',
-      `Single-level 4-bed pavilion with stacked West wet spine, recessed ${Math.max(0.9, estate.rules.garageSetbackBehindFacadeM).toFixed(1)}m garage, and covered UMR north alfresco.`,
+      `Single-level 4-bed pavilion with stacked West wet spine, recessed ${Math.max(0.9, estate.rules.garageSetbackBehindFacadeM).toFixed(1)} m garage, and covered UMR north alfresco.`,
       sceneA,
       lot,
       estate,
-      '7.4★ Est. NatHERS (North Living)',
+      '7.4-star Est. NatHERS (North Living)',
     ),
     evaluateOption(
       'B',
       optBTitle,
       'Executive Family · Max Backyard',
-      `Stepped 2-storey volume carved inside ResCode B17 / ${lot.state} daylight planes with 1,700mm upper privacy sills and deep rear POS.`,
+      `Stepped 2-storey volume carved inside ResCode B17 / ${lot.state} daylight planes with 1,700 mm upper privacy sills and deep rear POS.`,
       sceneB,
       lot,
       estate,
-      '7.2★ Est. NatHERS (Cross-Vent)',
+      '7.2-star Est. NatHERS (Cross-Vent)',
     ),
     evaluateOption(
       'C',
@@ -247,14 +247,14 @@ export function solveThreeArchitecturalOptions(
           ? 'Dual-Occ Yield · 2 Dwellings'
           : 'Small-Lot Yield · 2 Storey',
       multiTypology === 'townhome-row-3unit'
-        ? 'Three articulated 2-storey townhomes with 190mm FRL 60/60/60 acoustic/fire party walls, individual garages, and private rear courtyards.'
+        ? 'Three articulated 2-storey townhomes with 190 mm FRL 60/60/60 acoustic/fire party walls, individual garages, and private rear courtyards.'
         : multiTypology === 'duplex-side-by-side'
           ? 'Mirrored dual-occupancy duplex with shared FRL 60/60/60 party wall, stepped street facades, and independent titles.'
-          : 'Zero-lot-ready narrow terrace maximising upper floor yield on sub-13.5m frontage while clearing overlooking checks.',
+          : 'Zero-lot-ready narrow terrace maximising upper floor yield on sub-13.5 m frontage while clearing overlooking checks.',
       sceneC,
       lot,
       estate,
-      '7.1★ Est. NatHERS (Shared Thermal)',
+      '7.1-star Est. NatHERS (Shared Thermal)',
     ),
   ];
 }

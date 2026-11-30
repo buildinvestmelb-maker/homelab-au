@@ -21,7 +21,7 @@ interface CopilotContextPayload {
 }
 
 /**
- * Next.js Route Handler for the HomeLab. DA AI Design Studio Partner.
+ * Next.js Route Handler for the Home.lab (Development Awareness. Lab) AI Design Studio Partner.
  * Secrets (OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY) remain strictly server-side.
  * Never returns stack traces or secret values to the browser.
  */
@@ -46,7 +46,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const ctx = body?.context ?? {};
   const systemPrompt = [
-    'You are HomeLab. DA, an Australian commercial Class 1a residential & townhome architectural co-pilot running on @pascal-app/editor.',
+    'You are Home.lab (Development Awareness. Lab), an Australian commercial Class 1a residential and townhome architectural co-pilot running on @pascal-app/editor.',
     'Always use Australian English, metric units (mm, m, m2, Squares), and plain professional wording.',
     'Strictly enforce BOTH Gate 1 (Active Trading Estate DAP Design Guidelines) and Gate 2 (NCC 2022 Volume Two + ABCB Livable Housing Part H8 + State Siting Code).',
     'Never advise violating a setback, garage frontage cap, dark roof ban, or NCC Part H8 clearance.',

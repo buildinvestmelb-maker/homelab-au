@@ -5,6 +5,10 @@
 @source "../../node_modules/@pascal-app/nodes/dist";
 
 @theme inline {
+  --font-sans: "Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Hubot Sans", "Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-sidebar-border: var(--sidebar-border);
@@ -30,117 +34,155 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
 }
 
-:root {
-  --radius: 0.625rem;
-  /* HomeLab. DA Architectural Paper Studio Tokens */
-  --studio-bg: #f5f4ef;
-  --studio-surface: #ffffff;
-  --studio-surface-2: #efede6;
-  --studio-border: #ddd9ce;
-  --studio-border-strong: #c5c0b2;
-  --studio-ink: #18181b;
-  --studio-ink-muted: #57534e;
-  --studio-ink-soft: #78716c;
-  --studio-accent: #c2512d;
-  --studio-accent-hover: #a84222;
-  --studio-accent-ink: #ffffff;
-  --studio-canvas: #faf9f5;
-  --studio-grid-minor: rgba(24, 24, 27, 0.045);
-  --studio-grid-major: rgba(24, 24, 27, 0.10);
-  --studio-ok: #15803d;
-  --studio-ok-bg: rgba(21, 128, 61, 0.10);
-  --studio-warn: #b45309;
-  --studio-warn-bg: rgba(180, 83, 9, 0.11);
-  --studio-err: #b91c1c;
-  --studio-err-bg: rgba(185, 28, 28, 0.10);
-
-  /* Harmonized Pascal Editor v2 Tokens (Architectural Paper) */
-  --background: #ffffff;
-  --foreground: #18181b;
-  --card: #ffffff;
-  --card-foreground: #18181b;
-  --popover: #ffffff;
-  --popover-foreground: #18181b;
-  --primary: #18181b;
-  --primary-foreground: #faf9f5;
-  --secondary: #efede6;
-  --secondary-foreground: #18181b;
-  --muted: #efede6;
-  --muted-foreground: #57534e;
-  --accent: #efede6;
-  --accent-foreground: #18181b;
-  --destructive: #b91c1c;
-  --border: #ddd9ce;
-  --input: #c5c0b2;
-  --ring: #c2512d;
-  --sidebar: #f5f4ef;
-  --sidebar-foreground: #18181b;
-  --sidebar-primary: #c2512d;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #efede6;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #ddd9ce;
-  --sidebar-ring: #c2512d;
-  color-scheme: light;
-}
-
+/* Route F (Line of Sight) — Dark is the default theme */
+:root,
+:root[data-theme="dark"],
 .dark,
 .theme-graphite {
-  --studio-bg: #141517;
-  --studio-surface: #1b1d20;
-  --studio-surface-2: #23262a;
-  --studio-border: #2e3238;
-  --studio-border-strong: #434852;
-  --studio-ink: #f4f3ef;
-  --studio-ink-muted: #a8a6a1;
-  --studio-ink-soft: #7c7a75;
-  --studio-accent: #d96b43;
-  --studio-accent-hover: #e57c56;
-  --studio-accent-ink: #141517;
-  --studio-canvas: #17191c;
-  --studio-grid-minor: rgba(244, 243, 239, 0.035);
-  --studio-grid-major: rgba(244, 243, 239, 0.08);
-  --studio-ok: #34d399;
-  --studio-ok-bg: rgba(52, 211, 153, 0.12);
-  --studio-warn: #fbbf24;
-  --studio-warn-bg: rgba(251, 191, 36, 0.13);
-  --studio-err: #fb7185;
-  --studio-err-bg: rgba(251, 113, 133, 0.14);
+  --radius: 0px;
+  --bg: #000000;
+  --bg-2: #0A0A0C;
+  --panel: rgba(10, 10, 12, 0.78);
+  --fg: #FAFAFA;
+  --fg-2: rgba(250, 250, 250, 0.64);
+  --fg-3: rgba(250, 250, 250, 0.5);
+  --ink-2: #A0A0A0;
+  --ink-3: #7D7D7D;
+  --rule: #27272A;
+  --rule-2: #3F3F46;
+  --ok: #22C55E;
+  --warn: #F5A524;
+  --sel: rgba(250, 250, 250, 0.1);
+  --display: "Hubot Sans", "Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --text: "Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
 
-  /* Harmonized Pascal Editor v2 Tokens (Warm Graphite) */
-  --background: #1b1d20;
-  --foreground: #f4f3ef;
-  --card: #1b1d20;
-  --card-foreground: #f4f3ef;
-  --popover: #1b1d20;
-  --popover-foreground: #f4f3ef;
-  --primary: #f4f3ef;
-  --primary-foreground: #141517;
-  --secondary: #23262a;
-  --secondary-foreground: #f4f3ef;
-  --muted: #23262a;
-  --muted-foreground: #a8a6a1;
-  --accent: #23262a;
-  --accent-foreground: #f4f3ef;
-  --destructive: #fb7185;
-  --border: #2e3238;
-  --input: #434852;
-  --ring: #d96b43;
-  --sidebar: #141517;
-  --sidebar-foreground: #f4f3ef;
-  --sidebar-primary: #d96b43;
-  --sidebar-primary-foreground: #141517;
-  --sidebar-accent: #23262a;
-  --sidebar-accent-foreground: #f4f3ef;
-  --sidebar-border: #2e3238;
-  --sidebar-ring: #d96b43;
+  /* Home.lab Studio Tokens (Route F Dark) */
+  --studio-bg: #000000;
+  --studio-surface: #0A0A0C;
+  --studio-surface-2: #111114;
+  --studio-canvas: #050507;
+  --studio-ink: #FAFAFA;
+  --studio-ink-muted: rgba(250, 250, 250, 0.64);
+  --studio-ink-soft: rgba(250, 250, 250, 0.5);
+  --studio-border: #27272A;
+  --studio-border-strong: #3F3F46;
+  --studio-accent: #F5A524;
+  --studio-accent-hover: #D97706;
+  --studio-accent-ink: #000000;
+  --studio-grid-minor: rgba(250, 250, 250, 0.04);
+  --studio-grid-major: rgba(250, 250, 250, 0.09);
+  --studio-ok: #22C55E;
+  --studio-ok-bg: rgba(34, 197, 94, 0.12);
+  --studio-warn: #F5A524;
+  --studio-warn-bg: rgba(245, 165, 36, 0.13);
+  --studio-err: #EF4444;
+  --studio-err-bg: rgba(239, 68, 68, 0.13);
+
+  /* Harmonized Tailwind & Pascal Editor v2 Tokens (Route F Dark) */
+  --background: #0A0A0C;
+  --foreground: #FAFAFA;
+  --card: #0A0A0C;
+  --card-foreground: #FAFAFA;
+  --popover: #0A0A0C;
+  --popover-foreground: #FAFAFA;
+  --primary: #FAFAFA;
+  --primary-foreground: #000000;
+  --secondary: #111114;
+  --secondary-foreground: #FAFAFA;
+  --muted: #111114;
+  --muted-foreground: rgba(250, 250, 250, 0.64);
+  --accent: #111114;
+  --accent-foreground: #FAFAFA;
+  --destructive: #EF4444;
+  --border: #27272A;
+  --input: #3F3F46;
+  --ring: #F5A524;
+  --sidebar: #000000;
+  --sidebar-foreground: #FAFAFA;
+  --sidebar-primary: #F5A524;
+  --sidebar-primary-foreground: #000000;
+  --sidebar-accent: #111114;
+  --sidebar-accent-foreground: #FAFAFA;
+  --sidebar-border: #27272A;
+  --sidebar-ring: #F5A524;
   color-scheme: dark;
+}
+
+/* Route F (Line of Sight) — Light (Paper) Theme */
+:root[data-theme="light"] {
+  --radius: 0px;
+  --bg: #FAFAF9;
+  --bg-2: #FFFFFF;
+  --panel: rgba(255, 255, 255, 0.8);
+  --fg: #09090B;
+  --fg-2: rgba(9, 9, 11, 0.74);
+  --fg-3: rgba(9, 9, 11, 0.62);
+  --ink-2: #484849;
+  --ink-3: #656566;
+  --rule: #E4E4E7;
+  --rule-2: #D4D4D8;
+  --ok: #15803D;
+  --warn: #B45309;
+  --sel: rgba(9, 9, 11, 0.06);
+
+  /* Home.lab Studio Tokens (Route F Paper) */
+  --studio-bg: #FAFAF9;
+  --studio-surface: #FFFFFF;
+  --studio-surface-2: #F4F4F5;
+  --studio-canvas: #FAFAF9;
+  --studio-ink: #09090B;
+  --studio-ink-muted: rgba(9, 9, 11, 0.74);
+  --studio-ink-soft: rgba(9, 9, 11, 0.62);
+  --studio-border: #E4E4E7;
+  --studio-border-strong: #D4D4D8;
+  --studio-accent: #B45309;
+  --studio-accent-hover: #92400E;
+  --studio-accent-ink: #FFFFFF;
+  --studio-grid-minor: rgba(9, 9, 11, 0.045);
+  --studio-grid-major: rgba(9, 9, 11, 0.1);
+  --studio-ok: #15803D;
+  --studio-ok-bg: rgba(21, 128, 61, 0.1);
+  --studio-warn: #B45309;
+  --studio-warn-bg: rgba(180, 83, 9, 0.11);
+  --studio-err: #B91C1C;
+  --studio-err-bg: rgba(185, 28, 28, 0.1);
+
+  /* Harmonized Tailwind & Pascal Editor v2 Tokens (Route F Paper) */
+  --background: #FFFFFF;
+  --foreground: #09090B;
+  --card: #FFFFFF;
+  --card-foreground: #09090B;
+  --popover: #FFFFFF;
+  --popover-foreground: #09090B;
+  --primary: #09090B;
+  --primary-foreground: #FAFAF9;
+  --secondary: #F4F4F5;
+  --secondary-foreground: #09090B;
+  --muted: #F4F4F5;
+  --muted-foreground: rgba(9, 9, 11, 0.74);
+  --accent: #F4F4F5;
+  --accent-foreground: #09090B;
+  --destructive: #B91C1C;
+  --border: #E4E4E7;
+  --input: #D4D4D8;
+  --ring: #B45309;
+  --sidebar: #FAFAF9;
+  --sidebar-foreground: #09090B;
+  --sidebar-primary: #B45309;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F4F4F5;
+  --sidebar-accent-foreground: #09090B;
+  --sidebar-border: #E4E4E7;
+  --sidebar-ring: #B45309;
+  color-scheme: light;
 }
 
 @layer base {
@@ -152,14 +194,26 @@
     min-height: 100%;
     background-color: var(--studio-bg);
     color: var(--studio-ink);
-    font-family: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-family: var(--text);
+    font-variation-settings: "wdth" 100;
     -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--display);
+    font-variation-settings: "wdth" 100;
   }
   button,
   [role="button"],
   a {
     cursor: pointer;
   }
+}
+
+.font-display {
+  font-family: var(--display);
+  font-variation-settings: "wdth" 100;
 }
 
 .drafting-paper-grid {
@@ -193,7 +247,7 @@
 }
 ::-webkit-scrollbar-thumb {
   background: var(--studio-border-strong);
-  border-radius: 9999px;
+  border-radius: 0px;
 }
 
 .theme-switching,

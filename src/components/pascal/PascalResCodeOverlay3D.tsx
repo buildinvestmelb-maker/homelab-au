@@ -110,14 +110,14 @@ export function PascalResCodeOverlay3D({
     };
   }, [lotOutlineGeo, setbackOutlineGeo, prismGeo, prismEdgesGeo]);
 
-  const envelopeColor = hasViolation ? '#dc2626' : '#1f6e49';
-  const setbackColor = hasViolation ? '#dc2626' : '#c2512d';
+  const envelopeColor = hasViolation ? '#EF4444' : '#22C55E';
+  const setbackColor = hasViolation ? '#EF4444' : '#F5A524';
 
   return (
     <group name="homelab-australian-statutory-overlay">
       {/* Lot Title Boundary */}
       <lineSegments geometry={lotOutlineGeo}>
-        <lineBasicMaterial color="#18181b" />
+        <lineBasicMaterial color="#A1A1AA" />
       </lineSegments>
 
       {/* Governing Setback Envelope */}
@@ -133,8 +133,8 @@ export function PascalResCodeOverlay3D({
         >
           <planeGeometry args={[lot.widthM - 0.1, lot.rearEasementM]} />
           <meshBasicMaterial
-            color="#d97706"
-            opacity={0.18}
+            color="#F5A524"
+            opacity={0.16}
             side={THREE.DoubleSide}
             transparent
           />
@@ -168,9 +168,9 @@ export function PascalResCodeOverlay3D({
         <mesh position={[0, 4.4, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[8.85, 9.0, 48]} />
           <meshBasicMaterial
-            color="#2563eb"
+            color="#F5A524"
             depthWrite={false}
-            opacity={0.28}
+            opacity={0.3}
             side={THREE.DoubleSide}
             transparent
           />

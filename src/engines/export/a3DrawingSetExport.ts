@@ -35,18 +35,18 @@ function drawA3FrameAndTitleBlock(
   const mga = getMga2020FromLng(lot.lng);
 
   // Outer A3 Architectural Border
-  doc.setDrawColor(24, 24, 27);
+  doc.setDrawColor(9, 9, 11);
   doc.setLineWidth(0.6);
   doc.rect(8, 8, W - 16, H - 16, 'S');
-  doc.setDrawColor(168, 162, 158);
+  doc.setDrawColor(160, 160, 160);
   doc.setLineWidth(0.2);
   doc.rect(11, 11, W - 22, H - 46, 'S');
 
   // Bottom Australian Architectural Title Block Band
   const tbY = H - 32;
   const tbH = 24;
-  doc.setFillColor(248, 247, 242);
-  doc.setDrawColor(24, 24, 27);
+  doc.setFillColor(250, 250, 249);
+  doc.setDrawColor(9, 9, 11);
   doc.setLineWidth(0.45);
   doc.rect(8, tbY, W - 16, tbH, 'FD');
 
@@ -60,40 +60,40 @@ function drawA3FrameAndTitleBlock(
 
   // Col 1: Studio & Project
   doc.setFontSize(7.5);
-  doc.setTextColor(194, 81, 45);
-  doc.text('HOMELAB. DA · AUSTRALIAN ARCHITECTURAL DOCUMENTATION', 13, tbY + 6);
+  doc.setTextColor(180, 83, 9);
+  doc.text('HOME.LAB · DEVELOPMENT AWARENESS. LAB', 13, tbY + 6);
   doc.setFontSize(10.5);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text(projectName.slice(0, 44), 13, tbY + 13);
   doc.setFontSize(7.5);
-  doc.setTextColor(87, 83, 78);
+  doc.setTextColor(72, 72, 73);
   doc.text(
-    `${estate.estateName} · ${lot.lga}, ${lot.state} · ${lot.widthM.toFixed(1)}m × ${lot.depthM.toFixed(1)}m · MGA${mga.mgaZone}`,
+    `${estate.estateName} · ${lot.lga}, ${lot.state} · ${lot.widthM.toFixed(1)} m × ${lot.depthM.toFixed(1)} m · MGA${mga.mgaZone}`,
     13,
     tbY + 19.5,
   );
 
   // Col 2: Sheet Title & Jurisdiction
   doc.setFontSize(7);
-  doc.setTextColor(120, 113, 108);
+  doc.setTextColor(101, 101, 102);
   doc.text('DRAWING TITLE', c1 + 4, tbY + 6);
   doc.setFontSize(10);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text(sheetTitle, c1 + 4, tbY + 13);
   doc.setFontSize(7.5);
-  doc.setTextColor(87, 83, 78);
+  doc.setTextColor(72, 72, 73);
   doc.text(report.stateCodeName.slice(0, 56), c1 + 4, tbY + 19.5);
 
   // Col 3: Issue Status & Scale
   doc.setFontSize(7);
-  doc.setTextColor(120, 113, 108);
+  doc.setTextColor(101, 101, 102);
   doc.text('ISSUE / DUAL-GATE COMPLIANCE', c2 + 4, tbY + 6);
   doc.setFontSize(9.5);
   if (report.readyForSubmission) {
     doc.setTextColor(21, 128, 61);
     doc.text('DUAL-GATE DAP PASS', c2 + 4, tbY + 13);
   } else {
-    doc.setTextColor(194, 81, 45);
+    doc.setTextColor(180, 83, 9);
     doc.text(
       `PRE-DAP REVIEW (${report.gate1FailCount + report.gate2FailCount} ALERT)`,
       c2 + 4,
@@ -101,15 +101,15 @@ function drawA3FrameAndTitleBlock(
     );
   }
   doc.setFontSize(7.5);
-  doc.setTextColor(87, 83, 78);
+  doc.setTextColor(72, 72, 73);
   doc.text(`SCALE 1:100 @ A3 · REV C · ${new Date().toLocaleDateString('en-AU')}`, c2 + 4, tbY + 19.5);
 
   // Col 4: Sheet Number
   doc.setFontSize(7);
-  doc.setTextColor(120, 113, 108);
+  doc.setTextColor(101, 101, 102);
   doc.text('SHEET NO.', c3 + 25, tbY + 6.5, { align: 'center' });
   doc.setFontSize(18);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text(sheetNo, c3 + 25, tbY + 18, { align: 'center' });
 }
 
@@ -165,7 +165,7 @@ function drawElevationBand(
   const toY = (el: number) => groundY - el * scaleY;
 
   doc.setFontSize(8.5);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text(
     mode === 'street' ? '1. SOUTH / STREET ELEVATION (1:100 @ A3)' : '2. NORTH / REAR GARDEN ELEVATION (1:100 @ A3)',
     18,
@@ -173,30 +173,30 @@ function drawElevationBand(
   );
 
   // Title boundary vertical lines
-  doc.setDrawColor(120, 113, 108);
+  doc.setDrawColor(101, 101, 102);
   doc.setLineWidth(0.25);
   doc.line(toX(0), originY + 12, toX(0), groundY + 4);
   doc.line(toX(lot.widthM), originY + 12, toX(lot.widthM), groundY + 4);
 
-  // ResCode B17 envelope dashed polyline
+  // ResCode B17 envelope polyline (Route F crisp zinc ink)
   const b17 = getResCodeB17ProfilePoints(report.governingSideSetbackM, report.governingMaxHeightM);
   const envPts: Array<[number, number]> = [
     ...b17.map((p): [number, number] => [toX(p.offsetM), toY(p.heightM)]),
     ...b17.toReversed().map((p): [number, number] => [toX(lot.widthM - p.offsetM), toY(p.heightM)]),
   ];
-  doc.setDrawColor(2, 132, 199);
+  doc.setDrawColor(63, 63, 70);
   doc.setLineWidth(0.35);
   for (let i = 0; i < envPts.length - 1; i += 1) {
     doc.line(envPts[i][0], envPts[i][1], envPts[i + 1][0], envPts[i + 1][1]);
   }
 
-  // Statutory Max Height line
-  doc.setDrawColor(194, 81, 45);
+  // Statutory Max Height line (Route F Amber)
+  doc.setDrawColor(180, 83, 9);
   doc.setLineWidth(0.3);
   doc.line(toX(0), toY(report.governingMaxHeightM), toX(lot.widthM), toY(report.governingMaxHeightM));
 
   // Natural Ground Line
-  doc.setDrawColor(24, 24, 27);
+  doc.setDrawColor(9, 9, 11);
   doc.setLineWidth(0.75);
   doc.line(24, groundY, drawLeft + drawW + 14, groundY);
 
@@ -204,8 +204,8 @@ function drawElevationBand(
   if (gBox) {
     doc.setFillColor(39, 39, 42);
     doc.rect(toX(gBox.minX), toY(fflGround), (gBox.maxX - gBox.minX) * scaleX, fflGround * scaleY, 'F');
-    doc.setFillColor(244, 241, 234);
-    doc.setDrawColor(24, 24, 27);
+    doc.setFillColor(244, 244, 245);
+    doc.setDrawColor(9, 9, 11);
     doc.setLineWidth(0.45);
     doc.rect(toX(gBox.minX), toY(clGround), (gBox.maxX - gBox.minX) * scaleX, (clGround - fflGround) * scaleY, 'FD');
   }
@@ -214,8 +214,8 @@ function drawElevationBand(
   if (scene.storeys === 2 && uBox) {
     doc.setFillColor(39, 39, 42);
     doc.rect(toX(uBox.minX), toY(fflUpper), (uBox.maxX - uBox.minX) * scaleX, (fflUpper - clGround) * scaleY, 'F');
-    doc.setFillColor(235, 224, 208);
-    doc.setDrawColor(24, 24, 27);
+    doc.setFillColor(228, 228, 231);
+    doc.setDrawColor(9, 9, 11);
     doc.rect(toX(uBox.minX), toY(clUpper), (uBox.maxX - uBox.minX) * scaleX, (clUpper - fflUpper) * scaleY, 'FD');
   }
 
@@ -226,8 +226,8 @@ function drawElevationBand(
     const rx = toX(topBox.maxX + eaveM);
     const ey = toY(eaveTop);
     const ry = toY(ridgeElev);
-    doc.setFillColor(214, 211, 203);
-    doc.setDrawColor(24, 24, 27);
+    doc.setFillColor(212, 212, 216);
+    doc.setDrawColor(9, 9, 11);
     if (scene.roofType === 'flat-parapet') {
       doc.rect(toX(topBox.minX), ry, (topBox.maxX - topBox.minX) * scaleX, ey - ry, 'FD');
     } else if (scene.roofType === 'skillion') {
@@ -252,14 +252,14 @@ function drawElevationBand(
     const oh = (topE - sillE) * scaleY;
     const ox = toX(cx) - ow / 2;
     const oy = toY(topE);
-    if (op.kind === 'garage-door') doc.setFillColor(214, 211, 203);
-    else if (op.sillMm === 0 && op.kind !== 'alfresco-stacker') doc.setFillColor(154, 100, 61);
-    else doc.setFillColor(219, 234, 254);
-    doc.setDrawColor(24, 24, 27);
+    if (op.kind === 'garage-door') doc.setFillColor(212, 212, 216);
+    else if (op.sillMm === 0 && op.kind !== 'alfresco-stacker') doc.setFillColor(161, 161, 170);
+    else doc.setFillColor(228, 228, 231);
+    doc.setDrawColor(9, 9, 11);
     doc.setLineWidth(0.3);
     doc.rect(ox, oy, ow, oh, 'FD');
     doc.setFontSize(6.5);
-    doc.setTextColor(55, 52, 48);
+    doc.setTextColor(72, 72, 73);
     const tagY = oh >= 5 ? oy + oh / 2 + 1.1 : oy - 1.3;
     doc.text(op.tag, toX(cx), tagY, { align: 'center' });
   }
@@ -284,13 +284,13 @@ function drawElevationBand(
     const rawY = toY(d.e);
     const labelY = Math.min(rawY, prevLabelY - 4.4);
     prevLabelY = labelY;
-    doc.setDrawColor(d.hi ? 194 : 140, d.hi ? 81 : 136, d.hi ? 45 : 130);
+    doc.setDrawColor(d.hi ? 180 : 125, d.hi ? 83 : 125, d.hi ? 9 : 125);
     doc.setLineWidth(0.2);
     doc.line(drawLeft + drawW + 4, rawY, 366, rawY);
     doc.line(366, rawY, 370, labelY);
     doc.line(370, labelY, 405, labelY);
     doc.setFontSize(6.8);
-    doc.setTextColor(d.hi ? 194 : 24, d.hi ? 81 : 24, d.hi ? 45 : 27);
+    doc.setTextColor(d.hi ? 180 : 9, d.hi ? 83 : 9, d.hi ? 9 : 11);
     doc.text(d.lbl, 405, labelY - 0.8, { align: 'right' });
   }
 }
@@ -344,7 +344,7 @@ export function buildCouncilA3DrawingSetPdf(
 
   // Lot boundary
   doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(24, 24, 27);
+  doc.setDrawColor(9, 9, 11);
   doc.setLineWidth(0.55);
   doc.rect(ox, oy, lotW, lotH, 'FD');
 
@@ -356,13 +356,13 @@ export function buildCouncilA3DrawingSetPdf(
     doc.rect(ox, oy, lotW, lot.rearEasementM * pScale, 'FD');
     doc.setFontSize(6.5);
     doc.setTextColor(180, 83, 9);
-    doc.text(`REAR EASEMENT (${lot.rearEasementM.toFixed(1)}m)`, ox + lotW / 2, oy + (lot.rearEasementM * pScale) / 2 + 1.5, {
+    doc.text(`REAR EASEMENT (${lot.rearEasementM.toFixed(1)} m)`, ox + lotW / 2, oy + (lot.rearEasementM * pScale) / 2 + 1.5, {
       align: 'center',
     });
   }
 
-  // Governing Setback Envelope
-  doc.setDrawColor(194, 81, 45);
+  // Governing Setback Envelope (Route F Amber)
+  doc.setDrawColor(180, 83, 9);
   doc.setLineWidth(0.3);
   doc.rect(
     px(report.governingSideSetbackM),
@@ -375,10 +375,10 @@ export function buildCouncilA3DrawingSetPdf(
   // Ground Spaces Tint & Labels
   const gSpaces = scene.spaces.filter((s) => s.level === 1);
   for (const sp of gSpaces) {
-    if (sp.floorFinish === 'deck') doc.setFillColor(245, 232, 218);
-    else if (sp.floorFinish === 'tile') doc.setFillColor(238, 242, 246);
-    else if (sp.floorFinish === 'concrete') doc.setFillColor(236, 234, 230);
-    else doc.setFillColor(250, 246, 239);
+    if (sp.floorFinish === 'deck') doc.setFillColor(244, 244, 245);
+    else if (sp.floorFinish === 'tile') doc.setFillColor(238, 238, 240);
+    else if (sp.floorFinish === 'concrete') doc.setFillColor(228, 228, 231);
+    else doc.setFillColor(250, 250, 249);
     doc.rect(px(sp.x), py(sp.y), sp.widthM * pScale, sp.depthM * pScale, 'F');
   }
 
@@ -389,7 +389,7 @@ export function buildCouncilA3DrawingSetPdf(
     const isInt = w.wallType === 'internal-stud';
     if (isParty) doc.setDrawColor(185, 28, 28);
     else if (isInt) doc.setDrawColor(82, 82, 91);
-    else doc.setDrawColor(24, 24, 27);
+    else doc.setDrawColor(9, 9, 11);
     doc.setLineWidth(isParty ? 1.0 : isInt ? 0.4 : 0.95);
     doc.line(px(w.x1), py(w.y1), px(w.x2), py(w.y2));
   }
@@ -401,7 +401,7 @@ export function buildCouncilA3DrawingSetPdf(
     if (!w) continue;
     const { cx, cy } = openingWorldCoords(op, w);
     doc.setFontSize(5.5);
-    doc.setTextColor(87, 83, 78);
+    doc.setTextColor(72, 72, 73);
     doc.text(op.tag, px(cx), py(cy) - 1.2, { align: 'center' });
   }
 
@@ -411,19 +411,19 @@ export function buildCouncilA3DrawingSetPdf(
     const cx = px(sp.x + sp.widthM / 2);
     const cy = py(sp.y + sp.depthM / 2);
     doc.setFontSize(6.0);
-    doc.setTextColor(24, 24, 27);
+    doc.setTextColor(9, 9, 11);
     doc.text(sp.name.slice(0, 20), cx, cy, { align: 'center' });
     doc.setFontSize(5.5);
-    doc.setTextColor(87, 83, 78);
+    doc.setTextColor(72, 72, 73);
     doc.text(`${(sp.widthM * sp.depthM).toFixed(0)} m²`, cx, cy + 2.8, { align: 'center' });
   }
 
-  // Section A-A' Cut Line
+  // Section A-A' Cut Line (Route F Amber)
   const cutPy = py(scene.sectionCut.yM);
-  doc.setDrawColor(194, 81, 45);
+  doc.setDrawColor(180, 83, 9);
   doc.setLineWidth(0.45);
   doc.line(ox - 10, cutPy, ox + lotW + 10, cutPy);
-  doc.setFillColor(194, 81, 45);
+  doc.setFillColor(180, 83, 9);
   doc.circle(ox - 12, cutPy, 3, 'F');
   doc.circle(ox + lotW + 12, cutPy, 3, 'F');
   doc.setFontSize(7);
@@ -432,11 +432,11 @@ export function buildCouncilA3DrawingSetPdf(
   doc.text("A'", ox + lotW + 12, cutPy + 1.1, { align: 'center' });
 
   // Metric Dimension Chains & Street Label
-  doc.setDrawColor(87, 83, 78);
+  doc.setDrawColor(72, 72, 73);
   doc.setLineWidth(0.25);
   doc.line(ox, oy - 7, ox + lotW, oy - 7);
   doc.setFontSize(7.5);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text(
     `${Math.round(lot.widthM * 1000).toLocaleString('en-AU')} mm WIDTH (${report.lotAreaSqm} m² LOT)`,
     ox + lotW / 2,
@@ -444,7 +444,7 @@ export function buildCouncilA3DrawingSetPdf(
     { align: 'center' },
   );
   doc.text(
-    `STREET FRONTAGE · MIN FRONT SETBACK ${report.governingFrontSetbackM.toFixed(1)}m · NORTH TOP`,
+    `STREET FRONTAGE · MIN FRONT SETBACK ${report.governingFrontSetbackM.toFixed(1)} m · NORTH TOP`,
     ox + lotW / 2,
     oy + lotH + 7,
     { align: 'center' },
@@ -453,7 +453,7 @@ export function buildCouncilA3DrawingSetPdf(
   // Right-Hand Project Summary & Schedule Legend on Sheet A-101
   const legX = 272;
   doc.setFontSize(9.5);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text('ARCHITECTURAL SCHEDULE & SITE METRICS', legX, 22);
 
   autoTable(doc, {
@@ -463,11 +463,11 @@ export function buildCouncilA3DrawingSetPdf(
     body: [
       ['Active Estate', `${estate.estateName} (${estate.state})`],
       ['Provenance', estate.provenance],
-      ['Lot Size & Type', `${lot.widthM.toFixed(1)}m × ${lot.depthM.toFixed(1)}m (${report.lotAreaSqm} m²) · ${lot.frontageType}`],
+      ['Lot Size & Type', `${lot.widthM.toFixed(1)} m × ${lot.depthM.toFixed(1)} m (${report.lotAreaSqm} m²) · ${lot.frontageType}`],
       ['Typology', `${scene.typology} · ${scene.dwellingCount} dwelling(s) · ${scene.storeys}-storey`],
       ['Ground / Upper / GFA', `${metrics.footprintSqm} m² / ${metrics.upperFloorSqm} m² / ${metrics.totalGfaSqm} m² (${metrics.australianSquares} sq)`],
       ['Site Coverage', `${report.siteCoveragePct}% (Max ${report.governingMaxCoveragePct}%)`],
-      ['Setbacks (F / L / R / Rear)', `${metrics.actualFrontSetbackM}m / ${metrics.actualLeftSetbackM}m / ${metrics.actualRightSetbackM}m / ${metrics.actualRearSetbackM}m`],
+      ['Setbacks (F / L / R / Rear)', `${metrics.actualFrontSetbackM} m / ${metrics.actualLeftSetbackM} m / ${metrics.actualRightSetbackM} m / ${metrics.actualRearSetbackM} m`],
       ['Glazing / Ventilation', `${metrics.habitableGlazingPct}% Light · ${metrics.ventilationOpenablePct}% Vent (NCC >=10% / 5%)`],
       ['Roof & Cladding', `${scene.roofType.toUpperCase()} ${scene.roofPitchDeg}° · ${scene.roofColour} · ${scene.facadePalette}`],
       ['Bushfire Rating', `${lot.balRating} (AS 3959:2018)`],
@@ -475,7 +475,7 @@ export function buildCouncilA3DrawingSetPdf(
     ],
     theme: 'grid',
     styles: { fontSize: 7.4, cellPadding: 1.8 },
-    headStyles: { fillColor: [24, 24, 27], textColor: [255, 255, 255] },
+    headStyles: { fillColor: [9, 9, 11], textColor: [250, 250, 250] },
   });
 
   // =========================================================================
@@ -518,8 +518,8 @@ export function buildCouncilA3DrawingSetPdf(
   const sy = (el: number) => secGroundY - el * secScaleY;
 
   doc.setFontSize(9);
-  doc.setTextColor(24, 24, 27);
-  doc.text(`STRUCTURAL CROSS-SECTION A–A’ (CUT Y = ${scene.sectionCut.yM.toFixed(1)}m)`, secX0, 22);
+  doc.setTextColor(9, 9, 11);
+  doc.text(`STRUCTURAL CROSS-SECTION A–A’ (CUT Y = ${scene.sectionCut.yM.toFixed(1)} m)`, secX0, 22);
 
   const gBox = getLevelBbox(scene, 1, lot);
   const uBox = getLevelBbox(scene, 2, lot);
@@ -529,7 +529,7 @@ export function buildCouncilA3DrawingSetPdf(
   const clU = fflU + (uBox?.maxH ?? 2.55);
 
   // NGL + B17 Envelope
-  doc.setDrawColor(24, 24, 27);
+  doc.setDrawColor(9, 9, 11);
   doc.setLineWidth(0.75);
   doc.line(secX0, secGroundY, secX0 + secW, secGroundY);
   const b17Sec = getResCodeB17ProfilePoints(report.governingSideSetbackM, report.governingMaxHeightM);
@@ -537,7 +537,7 @@ export function buildCouncilA3DrawingSetPdf(
     ...b17Sec.map((p): [number, number] => [sx(p.offsetM), sy(p.heightM)]),
     ...b17Sec.toReversed().map((p): [number, number] => [sx(lot.widthM - p.offsetM), sy(p.heightM)]),
   ];
-  doc.setDrawColor(2, 132, 199);
+  doc.setDrawColor(63, 63, 70);
   doc.setLineWidth(0.35);
   for (let i = 0; i < b17PtsSec.length - 1; i += 1) {
     doc.line(b17PtsSec[i][0], b17PtsSec[i][1], b17PtsSec[i + 1][0], b17PtsSec[i + 1][1]);
@@ -545,20 +545,20 @@ export function buildCouncilA3DrawingSetPdf(
 
   // Waffle Raft Slab + Upper Floor Joist Zone
   if (gBox) {
-    doc.setFillColor(24, 24, 27);
+    doc.setFillColor(9, 9, 11);
     doc.rect(sx(gBox.minX), sy(fflG), (gBox.maxX - gBox.minX) * secScaleX, fflG * secScaleY + 2, 'F');
-    doc.setDrawColor(24, 24, 27);
+    doc.setDrawColor(9, 9, 11);
     doc.setLineWidth(0.45);
     doc.rect(sx(gBox.minX), sy(clG), (gBox.maxX - gBox.minX) * secScaleX, (clG - fflG) * secScaleY, 'S');
   }
   if (scene.storeys === 2 && uBox) {
-    doc.setFillColor(24, 24, 27);
+    doc.setFillColor(9, 9, 11);
     doc.rect(sx(uBox.minX), sy(fflU), (uBox.maxX - uBox.minX) * secScaleX, (fflU - clG) * secScaleY, 'F');
-    doc.setDrawColor(24, 24, 27);
+    doc.setDrawColor(9, 9, 11);
     doc.rect(sx(uBox.minX), sy(clU), (uBox.maxX - uBox.minX) * secScaleX, (clU - fflU) * secScaleY, 'S');
   }
 
-  // Cut Walls at Section Line (highlighting crimson FRL 60/60/60 party walls!)
+  // Cut Walls at Section Line (highlighting FRL 60/60/60 party walls)
   const cutY = scene.sectionCut.yM;
   for (const w of scene.walls) {
     const wyMin = Math.min(w.y1, w.y2) - 0.15;
@@ -582,8 +582,8 @@ export function buildCouncilA3DrawingSetPdf(
   // Right Half: Door Schedule & Window Overlooking Schedule Tables
   const schedX = 212;
   doc.setFontSize(9);
-  doc.setTextColor(24, 24, 27);
-  doc.text('DOOR SCHEDULE (NCC PART H8 LIVABLE CLEARANCES >= 820mm)', schedX, 22);
+  doc.setTextColor(9, 9, 11);
+  doc.text('DOOR SCHEDULE (NCC PART H8 LIVABLE CLEARANCES >= 820 mm)', schedX, 22);
 
   const doors = scene.openings.filter((o) => o.sillMm === 0 && o.kind !== 'alfresco-stacker');
   const windows = scene.openings.filter((o) => o.sillMm > 0 || o.kind === 'alfresco-stacker');
@@ -601,13 +601,13 @@ export function buildCouncilA3DrawingSetPdf(
     ]),
     theme: 'grid',
     styles: { fontSize: 7.2, cellPadding: 1.6 },
-    headStyles: { fillColor: [24, 24, 27] },
+    headStyles: { fillColor: [9, 9, 11] },
   });
 
   const afterDoorsY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 115;
   doc.setFontSize(9);
-  doc.setTextColor(24, 24, 27);
-  doc.text('WINDOW & OVERLOOKING SCHEDULE (1,700mm PRIVACY SILL CHECK)', schedX, afterDoorsY + 9);
+  doc.setTextColor(9, 9, 11);
+  doc.text('WINDOW & OVERLOOKING SCHEDULE (1,700 mm PRIVACY SILL CHECK)', schedX, afterDoorsY + 9);
 
   autoTable(doc, {
     startY: afterDoorsY + 12,
@@ -622,7 +622,7 @@ export function buildCouncilA3DrawingSetPdf(
     ]),
     theme: 'grid',
     styles: { fontSize: 7.2, cellPadding: 1.6 },
-    headStyles: { fillColor: [24, 24, 27] },
+    headStyles: { fillColor: [9, 9, 11] },
   });
 
   // =========================================================================
@@ -641,7 +641,7 @@ export function buildCouncilA3DrawingSetPdf(
 
   // Top-Left: Gate 1 Estate DAP
   doc.setFontSize(9);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text(
     `GATE 1 — ${estate.estateName.toUpperCase()} DAP GUIDELINES (${report.gate1PassCount}/${report.gate1Checks.length} PASS)`,
     16,
@@ -654,12 +654,12 @@ export function buildCouncilA3DrawingSetPdf(
     body: report.gate1Checks.map((c) => [c.title, c.measured, c.required, c.status.toUpperCase()]),
     theme: 'striped',
     styles: { fontSize: 7, cellPadding: 1.6 },
-    headStyles: { fillColor: [24, 24, 27] },
+    headStyles: { fillColor: [9, 9, 11] },
   });
 
   // Top-Right: Gate 2 Statutory NCC 2022 + State Code
   doc.setFontSize(9);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text(
     `GATE 2 — NCC 2022 + ${lot.state} STATUTORY SITING (${report.gate2PassCount}/${report.gate2Checks.length} PASS)`,
     214,
@@ -672,13 +672,13 @@ export function buildCouncilA3DrawingSetPdf(
     body: report.gate2Checks.map((c) => [c.title, c.measured, c.required, c.status.toUpperCase()]),
     theme: 'striped',
     styles: { fontSize: 7, cellPadding: 1.6 },
-    headStyles: { fillColor: [24, 24, 27] },
+    headStyles: { fillColor: [9, 9, 11] },
   });
 
   // Bottom-Left: Elemental Quantity Surveyor (QS) Costing
   const qsStartY = 148;
   doc.setFontSize(9);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text(
     `ELEMENTAL QUANTITY SURVEYOR (QS) ESTIMATE — AUD $${report.estimatedBuildCostAud.toLocaleString('en-AU')}`,
     16,
@@ -696,19 +696,19 @@ export function buildCouncilA3DrawingSetPdf(
     ]),
     theme: 'grid',
     styles: { fontSize: 7.2, cellPadding: 1.6 },
-    headStyles: { fillColor: [24, 24, 27] },
+    headStyles: { fillColor: [9, 9, 11] },
   });
 
-  // Bottom-Right: Guideline Provenance & Legal Pre-Certification Box
-  doc.setFillColor(248, 247, 242);
-  doc.setDrawColor(194, 81, 45);
+  // Bottom-Right: Guideline Provenance & Legal Pre-Certification Box (square Route F frame)
+  doc.setFillColor(250, 250, 249);
+  doc.setDrawColor(180, 83, 9);
   doc.setLineWidth(0.35);
-  doc.roundedRect(214, qsStartY + 3, 190, 92, 2, 2, 'FD');
+  doc.rect(214, qsStartY + 3, 190, 92, 'FD');
   doc.setFontSize(8.5);
-  doc.setTextColor(194, 81, 45);
+  doc.setTextColor(180, 83, 9);
   doc.text('PROVENANCE & PRE-CERTIFICATION NOTICE', 220, qsStartY + 11);
   doc.setFontSize(7.6);
-  doc.setTextColor(24, 24, 27);
+  doc.setTextColor(9, 9, 11);
   doc.text(
     `Estate Source: ${estate.estateName} (${estate.developer}) · ${estate.provenance}`,
     220,
@@ -716,7 +716,7 @@ export function buildCouncilA3DrawingSetPdf(
   );
   doc.text(`Document: ${estate.sourceDocTitle} (Verified ${estate.lastVerified})`, 220, qsStartY + 25);
   doc.text(`Statutory Code: ${report.stateCodeName}`, 220, qsStartY + 31);
-  doc.setTextColor(87, 83, 78);
+  doc.setTextColor(72, 72, 73);
   const disclaimerLines = doc.splitTextToSize(PRE_CERTIFICATION_DISCLAIMER, 178);
   doc.text(disclaimerLines, 220, qsStartY + 41);
 

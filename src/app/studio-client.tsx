@@ -11,7 +11,7 @@ const HomeLabPascalStudio = dynamic(
     ssr: false,
     loading: () => (
       <div className="min-h-screen flex items-center justify-center bg-[var(--studio-canvas)] text-[var(--studio-ink-muted)] text-xs font-mono">
-        Loading HomeLab. DA · Pascal 3D BIM Studio...
+        Loading Home.lab · Pascal 3D BIM studio...
       </div>
     ),
   },

@@ -132,7 +132,7 @@ function mapRoofTypeToPascal(
 }
 
 /**
- * Compiles any HomeLab. DA architectural preset or edited scene into a 100%
+ * Compiles any Home.lab architectural preset or edited scene into a 100%
  * schema-validated `@pascal-app/core` 1.1.6 `SceneGraph` (Site -> Building ->
  * Level(s) -> Walls/Doors/Windows/Slabs/Zones/Roof) ready for `@pascal-app/editor`.
  */
@@ -140,7 +140,7 @@ export function compileArchitecturalSceneToPascal(
   scene: ArchitecturalScene,
   lot: LotGeometry,
   estate: EstateGuidelineProfile,
-  projectName = 'HomeLab Residence',
+  projectName = 'Home.lab Residence',
 ): SceneGraph {
   const nodes: Record<string, AnyNode> = {};
   const halfW = lot.widthM / 2;
@@ -544,7 +544,7 @@ function guessSpaceCategory(name: string, meta?: Record<string, unknown>): Space
 
 /**
  * Extracts live parametric geometry from `@pascal-app/core`'s `SceneGraph`
- * back into HomeLab. DA's `ArchitecturalScene` so Dual-Gate compliance,
+ * back into Home.lab's `ArchitecturalScene` so Dual-Gate compliance,
  * Elevations, Section A-A', Schedules, Elemental QS, and 4-Sheet A3 PDFs stay
  * 100% synchronized with every 2D/3D edit or OpenBIM IFC import in Pascal.
  */

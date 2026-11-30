@@ -12,15 +12,15 @@ export function SchedulesAndQsPanel({ scene, metrics }: SchedulesAndQsPanelProps
   return (
     <div className="space-y-5">
       {/* Elemental Quantity Surveyor (QS) Cost Summary */}
-      <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-3">
+      <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--studio-border)] pb-2.5">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--studio-ink)]">
+            <h3 className="font-display text-sm font-bold text-[var(--studio-ink)]">
               Elemental Quantity Surveyor (QS) Cost Estimate
             </h3>
             <p className="text-xs text-[var(--studio-ink-muted)]">
-              Measured live from drawn wall linear metres ({metrics.externalWallLengthM}m ext ·{' '}
-              {metrics.partyFireWallLengthM}m FRL60 party), glazing ({metrics.totalGlazingSqm} m²),
+              Measured live from drawn wall linear metres ({metrics.externalWallLengthM} m ext ·{' '}
+              {metrics.partyFireWallLengthM} m FRL60 party), glazing ({metrics.totalGlazingSqm} m²),
               and slab footprint.
             </p>
           </div>
@@ -63,13 +63,13 @@ export function SchedulesAndQsPanel({ scene, metrics }: SchedulesAndQsPanelProps
       {/* Working Drawing Door & Window Schedules */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Door Schedule */}
-        <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-2.5">
+        <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-[var(--studio-ink)]">
+            <h3 className="font-display text-sm font-bold text-[var(--studio-ink)]">
               Door Schedule ({doors.length})
             </h3>
             <span className="text-[11px] font-mono text-[var(--studio-ink-muted)]">
-              NCC Part H8 Min 820mm Clear
+              NCC Part H8 Min 820 mm Clear
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -98,7 +98,7 @@ export function SchedulesAndQsPanel({ scene, metrics }: SchedulesAndQsPanelProps
                         className="py-1.5 pl-2 text-right font-semibold"
                         style={{ color: ok ? 'var(--studio-ok)' : 'var(--studio-err)' }}
                       >
-                        {d.clearOpeningMm}mm
+                        {d.clearOpeningMm} mm
                       </td>
                     </tr>
                   );
@@ -109,9 +109,9 @@ export function SchedulesAndQsPanel({ scene, metrics }: SchedulesAndQsPanelProps
         </div>
 
         {/* Window & Glazing Schedule */}
-        <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-2.5">
+        <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-[var(--studio-ink)]">
+            <h3 className="font-display text-sm font-bold text-[var(--studio-ink)]">
               Window &amp; Overlooking Schedule ({windows.length})
             </h3>
             <span className="text-[11px] font-mono text-[var(--studio-ink-muted)]">

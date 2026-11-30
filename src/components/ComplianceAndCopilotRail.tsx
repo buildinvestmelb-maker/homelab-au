@@ -4,7 +4,7 @@ import {
   CheckCircle2,
   Send,
   ShieldAlert,
-  Sparkles,
+  Terminal,
   Wrench,
 } from 'lucide-react';
 import type {
@@ -36,12 +36,12 @@ function CheckRow({ item }: { item: ComplianceCheckItem }) {
   const bgVar = isPass ? 'var(--studio-ok-bg)' : isAdv ? 'var(--studio-warn-bg)' : 'var(--studio-err-bg)';
 
   return (
-    <li className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-canvas)] p-2.5 space-y-1 text-xs">
+    <li className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-canvas)] p-2.5 space-y-1 text-xs">
       <div className="flex items-start justify-between gap-2">
         <span className="font-medium text-[var(--studio-ink)] leading-snug">{item.title}</span>
         <span
-          className="px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold shrink-0"
-          style={{ color: colorVar, backgroundColor: bgVar }}
+          className="px-1.5 py-0.5 rounded-none border font-mono text-[10px] font-semibold shrink-0"
+          style={{ color: colorVar, backgroundColor: bgVar, borderColor: colorVar }}
         >
           {isPass ? 'PASS' : isAdv ? 'ADVISORY' : 'FAIL'}
         </span>
@@ -94,10 +94,10 @@ export function ComplianceAndCopilotRail({
   return (
     <div className="flex flex-col gap-4">
       {/* Dual-Gate Compliance Panel */}
-      <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 space-y-3">
+      <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--studio-ink)]">
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--studio-ink)]">
               Dual-Gate Compliance
             </h2>
             <p className="text-[11px] text-[var(--studio-ink-muted)]">
@@ -105,10 +105,11 @@ export function ComplianceAndCopilotRail({
             </p>
           </div>
           <span
-            className="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold"
+            className="px-2 py-0.5 rounded-none border text-[10px] font-mono font-semibold"
             style={{
               color: totalFailures === 0 ? 'var(--studio-ok)' : 'var(--studio-err)',
               backgroundColor: totalFailures === 0 ? 'var(--studio-ok-bg)' : 'var(--studio-err-bg)',
+              borderColor: totalFailures === 0 ? 'var(--studio-ok)' : 'var(--studio-err)',
             }}
           >
             {totalFailures === 0 ? '100% PASS' : `${totalFailures} ALERT${totalFailures === 1 ? '' : 'S'}`}
@@ -117,7 +118,7 @@ export function ComplianceAndCopilotRail({
 
         {overlookingAlerts > 0 && (
           <div
-            className="rounded-lg border px-2.5 py-2 text-[11px]"
+            className="rounded-none border px-2.5 py-2 text-[11px]"
             style={{
               borderColor: 'var(--studio-warn)',
               backgroundColor: 'var(--studio-warn-bg)',
@@ -125,8 +126,8 @@ export function ComplianceAndCopilotRail({
             }}
           >
             <strong>ResCode Cl.54/55 Overlooking Alert:</strong> {overlookingAlerts} upper-floor
-            window(s) within 9m of side/rear title have sill &lt; 1700mm. Raise sill to 1700mm or
-            click AI Auto-Fix.
+            window(s) within 9 m of side/rear title have sill &lt; 1,700 mm. Raise sill to 1,700 mm
+            or click AI Auto-Fix.
           </div>
         )}
 
@@ -134,7 +135,7 @@ export function ComplianceAndCopilotRail({
           <button
             type="button"
             onClick={onAutoFixAll}
-            className="w-full min-h-[40px] rounded-lg bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] text-[var(--studio-accent-ink)] font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-[40px] rounded-none bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] text-[var(--studio-accent-ink)] font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
             <Wrench className="w-3.5 h-3.5" />
             AI Auto-Fix {totalFailures} Compliance Issue{totalFailures === 1 ? '' : 's'}
@@ -193,22 +194,24 @@ export function ComplianceAndCopilotRail({
       </div>
 
       {/* Architectural AI Partner */}
-      <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 flex flex-col gap-2.5">
+      <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--studio-ink)]">
+            <Terminal className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
+            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--studio-ink)]">
               AI Studio Partner
             </h3>
           </div>
-          <span className="text-[11px] font-mono text-[var(--studio-ink-soft)]">Code-Grounded</span>
+          <span className="text-[10px] font-mono uppercase tracking-[0.04em] text-[var(--studio-ink-soft)]">
+            Code-Grounded
+          </span>
         </div>
 
         <div className="space-y-2 max-h-[190px] overflow-y-auto pr-0.5">
           {messages.map((m) => (
             <div
               key={m.id}
-              className={`rounded-lg p-2.5 text-xs leading-relaxed whitespace-pre-line ${
+              className={`rounded-none p-2.5 text-xs leading-relaxed whitespace-pre-line ${
                 m.role === 'user'
                   ? 'bg-[var(--studio-surface-2)] border border-[var(--studio-border-strong)] text-[var(--studio-ink)] ml-4'
                   : 'bg-[var(--studio-canvas)] border border-[var(--studio-border)] text-[var(--studio-ink)]'
@@ -220,7 +223,7 @@ export function ComplianceAndCopilotRail({
                   type="button"
                   disabled={m.applied}
                   onClick={() => onApplyProposedPatch(m.id, m.proposedPatch!)}
-                  className="mt-2 px-3 py-1 rounded-md bg-[var(--studio-accent)] disabled:opacity-60 text-[var(--studio-accent-ink)] font-semibold text-xs cursor-pointer"
+                  className="mt-2 px-3 py-1 rounded-none bg-[var(--studio-accent)] disabled:opacity-60 text-[var(--studio-accent-ink)] font-semibold text-xs cursor-pointer"
                 >
                   {m.applied ? 'Applied to Scene' : m.proposedActionLabel}
                 </button>
@@ -241,7 +244,7 @@ export function ComplianceAndCopilotRail({
               type="button"
               disabled={aiBusy}
               onClick={() => onSendPrompt(chip)}
-              className="px-2 py-1 rounded-md bg-[var(--studio-surface-2)] border border-[var(--studio-border)] hover:border-[var(--studio-accent)] text-[11px] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] cursor-pointer"
+              className="px-2 py-1 rounded-none bg-[var(--studio-surface-2)] border border-[var(--studio-border)] hover:border-[var(--studio-accent)] text-[11px] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] cursor-pointer"
             >
               {chip}
             </button>
@@ -251,7 +254,7 @@ export function ComplianceAndCopilotRail({
         {(inputError || aiError) && (
           <div
             role="alert"
-            className="rounded-lg border px-2.5 py-2 text-xs"
+            className="rounded-none border px-2.5 py-2 text-xs"
             style={{ borderColor: 'var(--studio-err)', backgroundColor: 'var(--studio-err-bg)', color: 'var(--studio-err)' }}
           >
             {inputError || aiError}
@@ -268,13 +271,13 @@ export function ComplianceAndCopilotRail({
             }}
             placeholder="Ask about estate covenants, setbacks, or layouts..."
             aria-label="AI Design Co-Pilot prompt"
-            className="flex-1 min-w-0 rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-xs text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
+            className="flex-1 min-w-0 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] px-3 py-2 text-xs text-[var(--studio-ink)] placeholder:text-[var(--studio-ink-soft)] focus:border-[var(--studio-accent)] focus:outline-none"
           />
           <button
             type="submit"
             disabled={aiBusy}
             aria-label="Send prompt to AI Co-Pilot"
-            className="min-w-[42px] min-h-[38px] rounded-lg bg-[var(--studio-ink)] hover:opacity-90 disabled:opacity-60 text-[var(--studio-surface)] flex items-center justify-center cursor-pointer shrink-0"
+            className="min-w-[42px] min-h-[38px] rounded-none bg-[var(--studio-ink)] hover:opacity-90 disabled:opacity-60 text-[var(--studio-bg)] flex items-center justify-center cursor-pointer shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
           </button>
