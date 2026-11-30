@@ -23,7 +23,6 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -1568,7 +1567,7 @@ export function HomeLabPascalStudio() {
             onClick={() => setSolverOpen(true)}
             className="hidden md:inline-flex h-8 items-center gap-1.5 px-2.5 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface-2)] text-[var(--studio-ink)] hover:border-[var(--studio-accent)] hover:text-[var(--studio-accent)] text-[11px] font-medium cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
             <span>Solve Lot</span>
           </button>
 
@@ -1839,7 +1838,7 @@ export function HomeLabPascalStudio() {
             <div className="w-full max-w-4xl rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[var(--studio-accent)]" />
+                  <SlidersHorizontal className="w-4 h-4 text-[var(--studio-accent)]" />
                   <div>
                     <div className="font-display text-sm font-bold text-[var(--studio-ink)]">
                       Architectural Presentation Plate

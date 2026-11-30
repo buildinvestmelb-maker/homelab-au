@@ -30,7 +30,6 @@ import {
   LayoutGrid,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Square,
   StairsArrowUpRight,
   Waves,
@@ -264,7 +263,7 @@ export function HomeLabBriefTabPanel() {
         onClick={onOpenSolverModal}
         className="w-full inline-flex items-center justify-center gap-1.5 rounded-none bg-[var(--studio-accent)] hover:bg-[var(--studio-accent-hover)] px-3 py-2 text-xs font-semibold text-[var(--studio-accent-ink)] cursor-pointer"
       >
-        <Sparkles className="h-3.5 w-3.5" />
+        <SlidersHorizontal className="h-3.5 w-3.5" />
         Solve Lot (3 Code-Screened Options)
       </button>
 

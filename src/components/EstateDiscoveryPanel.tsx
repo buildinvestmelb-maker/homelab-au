@@ -6,7 +6,7 @@ import {
   Search,
   ShieldCheck,
   Sliders,
-  Sparkles,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { AUSTRALIAN_STATES, type AustralianState } from '../bridge/types';
 import { ACTIVE_TRADING_ESTATES } from '../data/tradingEstates';
@@ -169,7 +169,7 @@ export function EstateDiscoveryPanel({
             onClick={() => setShowCustomParser((v) => !v)}
             className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface)] hover:bg-[var(--studio-surface-2)] text-[var(--studio-ink)] text-xs font-medium cursor-pointer"
           >
-            <Sparkles className="w-4 h-4 text-[var(--studio-accent)]" />
+            <SlidersHorizontal className="w-4 h-4 text-[var(--studio-accent)]" />
             Paste Covenant Clauses
           </button>
         </div>

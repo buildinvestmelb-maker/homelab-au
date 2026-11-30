@@ -1,4 +1,4 @@
-import { CheckCircle2, Compass, Layers, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Compass, Layers, SlidersHorizontal, X } from 'lucide-react';
 import type { GenerativeLotOption } from '../engines/cad/generativeLotSolver';
 import type { EstateGuidelineProfile, LotGeometry } from '../types/homeDesign';
 
@@ -115,7 +115,7 @@ export function LotSolverModal({
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-[var(--studio-border)] bg-[var(--studio-surface-2)]">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-none bg-[var(--studio-ink)] text-[var(--studio-bg)] flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" />
+              <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
               <h2 className="font-display text-base font-bold text-[var(--studio-ink)]">

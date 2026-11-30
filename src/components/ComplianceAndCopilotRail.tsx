@@ -4,7 +4,7 @@ import {
   CheckCircle2,
   Send,
   ShieldAlert,
-  Sparkles,
+  Terminal,
   Wrench,
 } from 'lucide-react';
 import type {
@@ -197,7 +197,7 @@ export function ComplianceAndCopilotRail({
       <div className="rounded-none border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
+            <Terminal className="w-3.5 h-3.5 text-[var(--studio-accent)]" />
             <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--studio-ink)]">
               AI Studio Partner
             </h3>
