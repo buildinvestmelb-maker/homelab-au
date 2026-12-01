@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { consumeAiDailyQuota, verifyAiAuth } from '../../../lib/aiAuthGuard';
 
 interface RenderRequestBody {
   imageDataUrl?: string;
@@ -11,6 +12,11 @@ interface RenderRequestBody {
  * Never exposes API keys or raw errors; falls back cleanly to browser high-resolution studio grading.
  */
 export async function POST(request: Request): Promise<NextResponse> {
+  const auth = await verifyAiAuth(request);
+  if (!auth.allowed) {
+    return auth.response;
+  }
+
   let body: RenderRequestBody | undefined;
   try {
     body = (await request.json()) as RenderRequestBody;
@@ -30,6 +36,13 @@ export async function POST(request: Request): Promise<NextResponse> {
       { error: 'Invalid viewport snapshot provided.' },
       { status: 400, headers: { 'Cache-Control': 'no-store' } },
     );
+  }
+
+  if (auth.mode === 'authenticated') {
+    const quota = await consumeAiDailyQuota(auth.userId, 'homelab-au');
+    if (!quota.allowed) {
+      return quota.response;
+    }
   }
 
   const geminiKey = process.env.GEMINI_API_KEY?.trim();

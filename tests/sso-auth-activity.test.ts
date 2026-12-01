@@ -1,0 +1,622 @@
+import crypto from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST as exchangePost } from '../src/app/api/auth/exchange/route';
+import { POST as aiCopilotPost } from '../src/app/api/ai-copilot/route';
+import { POST as aiRenderPost } from '../src/app/api/ai-render/route';
+import { isHostToChildMessage, useOSBridge } from '../src/bridge/useOSBridge';
+import { loadActiveSession, setSession, signOutUser } from '../src/data/cloudHomeStore';
+import { ACTIVE_TRADING_ESTATES } from '../src/data/tradingEstates';
+import { queryAiDesignCopilot } from '../src/engines/ai/copilotClient';
+import {
+  createInitialDesignForEstate,
+  evaluateDualGateCompliance,
+} from '../src/engines/compliance/dualGateEngine';
+import {
+  ACTIVITY_ENDPOINT,
+  emitActivity,
+  extractSafeFileExtension,
+} from '../src/lib/activity';
+import {
+  AI_AUTH_REQUIRED_ERROR,
+  AI_QUOTA_EXCEEDED_ERROR,
+  enforceAiAuthAndQuota,
+} from '../src/lib/aiAuthGuard';
+import type { LotGeometry } from '../src/types/homeDesign';
+
+const ENV_KEYS = [
+  'SUPABASE_URL',
+  'NEXT_PUBLIC_SUPABASE_URL',
+  'SUPABASE_ANON_KEY',
+  'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'AI_DAILY_LIMIT',
+  'OPENAI_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'GEMINI_API_KEY',
+] as const;
+
+const savedEnv: Record<string, string | undefined> = {};
+
+function clearSupabaseEnv() {
+  for (const key of ENV_KEYS) {
+    delete process.env[key];
+  }
+}
+
+function configureSupabaseEnv(dailyLimit?: string) {
+  process.env.SUPABASE_URL = 'https://example-project.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  if (dailyLimit !== undefined) {
+    process.env.AI_DAILY_LIMIT = dailyLimit;
+  } else {
+    delete process.env.AI_DAILY_LIMIT;
+  }
+}
+
+function makeSampleLot(): LotGeometry {
+  return {
+    widthM: 14,
+    depthM: 32,
+    frontageType: 'standard',
+    orientationDeg: 180,
+    state: 'VIC',
+    lga: 'Melton',
+    address: '12 Sample St, VIC',
+    parcelId: 'Lot 101',
+    lat: -37.72,
+    lng: 144.66,
+    slopePct: 1,
+    balRating: 'BAL-LOW',
+    rearEasementM: 2.0,
+    sideEasementM: 0,
+  };
+}
+
+beforeEach(() => {
+  for (const key of ENV_KEYS) {
+    savedEnv[key] = process.env[key];
+  }
+  clearSupabaseEnv();
+  signOutUser();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const key of ENV_KEYS) {
+    if (savedEnv[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = savedEnv[key];
+    }
+  }
+  signOutUser();
+});
+
+describe('POST /api/auth/exchange — single-use OS Bridge SSO handoff', () => {
+  it('validates handoffCode length (32..128 chars) and JSON syntax', async () => {
+    const badJsonReq = new Request('https://homelab.example.com/api/auth/exchange', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: 'not-json',
+    });
+    const badJsonRes = await exchangePost(badJsonReq);
+    expect(badJsonRes.status).toBe(400);
+    expect(badJsonRes.headers.get('cache-control')).toBe('no-store');
+
+    const shortReq = new Request('https://homelab.example.com/api/auth/exchange', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handoffCode: 'too-short' }),
+    });
+    expect((await exchangePost(shortReq)).status).toBe(400);
+
+    const longReq = new Request('https://homelab.example.com/api/auth/exchange', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handoffCode: 'a'.repeat(129) }),
+    });
+    expect((await exchangePost(longReq)).status).toBe(400);
+  });
+
+  it('returns calm 503 when Supabase cloud sign-in env vars are unconfigured', async () => {
+    const validCode = 'a'.repeat(48);
+    const req = new Request('https://homelab.example.com/api/auth/exchange', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handoffCode: validCode }),
+    });
+    const res = await exchangePost(req);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual({ error: 'Cloud sign-in is not configured yet.' });
+  });
+
+  it('atomically exchanges a valid single-use handoffCode once and rejects replay with 401', async () => {
+    configureSupabaseEnv();
+    const rawCode = 'homelab_sso_handoff_code_1234567890abcdef1234567890';
+    const expectedHash = crypto.createHash('sha256').update(rawCode).digest('hex');
+
+    let consumed = false;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url.includes('/rest/v1/da_auth_handoffs')) {
+        expect(init?.method).toBe('PATCH');
+        expect(url).toContain(`code_hash=eq.${expectedHash}`);
+        expect(url).toContain('target_app_id=eq.homelab-au');
+        expect(url).toContain('consumed_at=is.null');
+        expect(url).toContain('expires_at=gt.');
+        const headers = new Headers(init?.headers);
+        expect(headers.get('prefer')).toBe('return=representation');
+
+        if (consumed) {
+          return new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        consumed = true;
+        return new Response(
+          JSON.stringify([{ email: 'architect@practice.com.au', user_id: 'usr-123' }]),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+      }
+
+      if (url.endsWith('/auth/v1/admin/generate_link')) {
+        expect(init?.method).toBe('POST');
+        const body = JSON.parse(String(init?.body)) as { type: string; email: string };
+        expect(body).toEqual({ type: 'magiclink', email: 'architect@practice.com.au' });
+        return new Response(
+          JSON.stringify({ properties: { hashed_token: 'hashed-magic-token-xyz' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url.endsWith('/auth/v1/verify')) {
+        expect(init?.method).toBe('POST');
+        const headers = new Headers(init?.headers);
+        expect(headers.get('apikey')).toBe('test-anon-key');
+        const body = JSON.parse(String(init?.body)) as { type: string; token_hash: string };
+        expect(body).toEqual({ type: 'magiclink', token_hash: 'hashed-magic-token-xyz' });
+        return new Response(
+          JSON.stringify({
+            access_token: 'jwt-access-token-1',
+            refresh_token: 'jwt-refresh-token-1',
+            user: {
+              id: 'usr-123',
+              email: 'architect@practice.com.au',
+              user_metadata: { display_name: 'Atelier Melbourne' },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+
+    // First exchange succeeds (200)
+    const firstRes = await exchangePost(
+      new Request('https://homelab.example.com/api/auth/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handoffCode: rawCode }),
+      }),
+    );
+    expect(firstRes.status).toBe(200);
+    expect(firstRes.headers.get('cache-control')).toBe('no-store');
+    expect(await firstRes.json()).toEqual({
+      ok: true,
+      access_token: 'jwt-access-token-1',
+      refresh_token: 'jwt-refresh-token-1',
+      user: {
+        id: 'usr-123',
+        email: 'architect@practice.com.au',
+        display_name: 'Atelier Melbourne',
+      },
+    });
+
+    // Replay of the exact same handoffCode is atomically rejected (401)
+    const replayRes = await exchangePost(
+      new Request('https://homelab.example.com/api/auth/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handoffCode: rawCode }),
+      }),
+    );
+    expect(replayRes.status).toBe(401);
+    expect(replayRes.headers.get('cache-control')).toBe('no-store');
+    expect(await replayRes.json()).toEqual({
+      error: 'Handoff code expired or already used.',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('aiAuthGuard & guarded AI API routes (/api/ai-copilot, /api/ai-render)', () => {
+  it('proceeds gracefully when Supabase env vars are unconfigured (local dev/tests)', async () => {
+    const req = new Request('https://homelab.example.com/api/ai-copilot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Explain estate restrictions' }),
+    });
+
+    const guard = await enforceAiAuthAndQuota(req);
+    expect(guard).toEqual({ allowed: true, mode: 'unconfigured' });
+
+    const copilotRes = await aiCopilotPost(req);
+    expect(copilotRes.status).toBe(200);
+    expect(await copilotRes.json()).toEqual({
+      provider: 'deterministic-solver',
+      reply: '',
+    });
+
+    const renderRes = await aiRenderPost(
+      new Request('https://homelab.example.com/api/ai-render', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageDataUrl: 'data:image/png;base64,AAAA' }),
+      }),
+    );
+    expect(renderRes.status).toBe(200);
+  });
+
+  it('rejects missing or invalid Bearer tokens with 401 requiresAuth when Supabase is configured', async () => {
+    configureSupabaseEnv();
+
+    // Missing header -> 401
+    const missingRes = await aiCopilotPost(
+      new Request('https://homelab.example.com/api/ai-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Explain setbacks' }),
+      }),
+    );
+    expect(missingRes.status).toBe(401);
+    expect(missingRes.headers.get('cache-control')).toBe('no-store');
+    expect(await missingRes.json()).toEqual({
+      error: AI_AUTH_REQUIRED_ERROR,
+      requiresAuth: true,
+    });
+
+    // Invalid JWT -> 401 on /api/ai-render too
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/auth/v1/user')) {
+        return new Response(JSON.stringify({ msg: 'Invalid JWT' }), { status: 401 });
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+
+    const invalidRenderRes = await aiRenderPost(
+      new Request('https://homelab.example.com/api/ai-render', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer expired-token',
+        },
+        body: JSON.stringify({ imageDataUrl: 'data:image/png;base64,AAAA' }),
+      }),
+    );
+    expect(invalidRenderRes.status).toBe(401);
+    expect(await invalidRenderRes.json()).toEqual({
+      error: AI_AUTH_REQUIRED_ERROR,
+      requiresAuth: true,
+    });
+  });
+
+  it('allows authenticated requests under AI_DAILY_LIMIT and enforces 429 once limit is reached', async () => {
+    configureSupabaseEnv('2');
+
+    let storedCount: number | null = null;
+    const todayUtc = new Date().toISOString().slice(0, 10);
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url.endsWith('/auth/v1/user')) {
+        const headers = new Headers(init?.headers);
+        expect(headers.get('apikey')).toBe('test-anon-key');
+        expect(headers.get('authorization')).toBe('Bearer valid-user-jwt');
+        return new Response(
+          JSON.stringify({ id: 'usr-quota-1', email: 'planner@practice.com.au' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url.includes('/rest/v1/da_ai_usage_daily')) {
+        if (init?.method === 'GET') {
+          expect(url).toContain('user_id=eq.usr-quota-1');
+          expect(url).toContain('app_id=eq.homelab-au');
+          expect(url).toContain(`usage_date=eq.${todayUtc}`);
+          return new Response(
+            JSON.stringify(storedCount === null ? [] : [{ request_count: storedCount }]),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (init?.method === 'POST') {
+          const body = JSON.parse(String(init.body)) as { request_count: number };
+          storedCount = body.request_count;
+          return new Response(JSON.stringify([{ request_count: storedCount }]), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body)) as { request_count: number };
+          storedCount = body.request_count;
+          return new Response(JSON.stringify([{ request_count: storedCount }]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+
+    // Request 1 -> inserts count=1 -> 200
+    const r1 = await aiCopilotPost(
+      new Request('https://homelab.example.com/api/ai-copilot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-user-jwt',
+        },
+        body: JSON.stringify({ prompt: 'Check front setback' }),
+      }),
+    );
+    expect(r1.status).toBe(200);
+    expect(storedCount).toBe(1);
+
+    // Request 2 -> increments count=2 -> 200 (on /api/ai-render sharing daily quota)
+    const r2 = await aiRenderPost(
+      new Request('https://homelab.example.com/api/ai-render', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-user-jwt',
+        },
+        body: JSON.stringify({ imageDataUrl: 'data:image/png;base64,AAAA' }),
+      }),
+    );
+    expect(r2.status).toBe(200);
+    expect(storedCount).toBe(2);
+
+    // Request 3 -> count=2 >= limit=2 -> 429 quotaExceeded
+    const r3 = await aiCopilotPost(
+      new Request('https://homelab.example.com/api/ai-copilot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-user-jwt',
+        },
+        body: JSON.stringify({ prompt: 'One more prompt' }),
+      }),
+    );
+    expect(r3.status).toBe(429);
+    expect(r3.headers.get('cache-control')).toBe('no-store');
+    expect(await r3.json()).toEqual({
+      error: AI_QUOTA_EXCEEDED_ERROR,
+      quotaExceeded: true,
+    });
+  });
+});
+
+describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient & zero-PII activity', () => {
+  it('activates Supabase Cloud Sync via setSession and handles OS_AUTH_HANDOFF + REQUEST_AUTH + APP_ACTIVITY over bridge', async () => {
+    const React = await import('react');
+    const { act } = await import('react');
+    const { createRoot } = await import('react-dom/client');
+
+    expect(
+      isHostToChildMessage({ type: 'OS_AUTH_HANDOFF', handoffCode: 'b'.repeat(40) }),
+    ).toBe(true);
+    expect(isHostToChildMessage({ type: 'OS_AUTH_HANDOFF', handoffCode: 'short' })).toBe(false);
+
+    // Direct setSession persists Supabase session
+    const direct = await setSession({
+      access_token: 'direct-token',
+      refresh_token: 'direct-refresh',
+      user: { id: 'usr-direct', email: 'studio@practice.com.au', display_name: 'Studio Direct' },
+    });
+    expect(direct?.provider).toBe('supabase');
+    expect(direct?.isGuest).toBe(false);
+    expect(loadActiveSession()?.refreshToken).toBe('direct-refresh');
+    signOutUser();
+
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: (msg: unknown) => {
+        posted.push(msg);
+      },
+    } as unknown as Window;
+
+    const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: mockParent,
+    });
+
+    const handoffCode = 'c'.repeat(48);
+    const exchangeFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          access_token: 'sso-access-token',
+          refresh_token: 'sso-refresh-token',
+          user: { id: 'usr-sso-99', email: 'sso@practice.com.au', display_name: 'SSO Member' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const receivedSessions: Array<{ userId: string; email: string }> = [];
+    let triggerAuth: ((reason?: string) => void) | null = null;
+    let triggerActivity: ((event: string, target?: string, meta?: Record<string, string>) => void) | null =
+      null;
+
+    const estate = ACTIVE_TRADING_ESTATES[0];
+    const lot = makeSampleLot();
+    const design = createInitialDesignForEstate(estate, lot);
+    const report = evaluateDualGateCompliance(lot, estate, design);
+
+    function Harness() {
+      const { requestAuth, emitActivity: bridgeEmit } = useOSBridge({
+        projectName: 'Private Secret Client House',
+        lot,
+        design,
+        report,
+        onInboundProject: () => {},
+        onRenderStateChange: () => {},
+        onBridgeModeChange: () => {},
+        onAuthSession: (sess) => {
+          receivedSessions.push({ userId: sess.userId, email: sess.email });
+        },
+      });
+      triggerAuth = requestAuth;
+      triggerActivity = bridgeEmit;
+      return null;
+    }
+
+    const originalActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(React.createElement(Harness));
+      });
+
+      // Dispatch duplicate OS_AUTH_HANDOFF messages; verify single exchange only
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'OS_AUTH_HANDOFF', handoffCode },
+          }),
+        );
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'OS_AUTH_HANDOFF', handoffCode },
+          }),
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(exchangeFetch).toHaveBeenCalledTimes(1);
+      expect(receivedSessions).toEqual([{ userId: 'usr-sso-99', email: 'sso@practice.com.au' }]);
+      expect(loadActiveSession()?.accessToken).toBe('sso-access-token');
+
+      await act(async () => {
+        triggerAuth?.('AI copilot sign-in required');
+        triggerActivity?.('design_saved', 'cloud', {
+          storage: 'cloud',
+          state: 'VIC',
+          email: 'should-be-stripped@example.com',
+          projectName: 'Secret House',
+        });
+      });
+
+      const reqAuthMsg = posted.find(
+        (m) => m && typeof m === 'object' && (m as Record<string, unknown>).type === 'REQUEST_AUTH',
+      ) as Record<string, unknown> | undefined;
+      expect(reqAuthMsg?.appId).toBe('homelab-au');
+      expect(reqAuthMsg?.reason).toBe('AI copilot sign-in required');
+
+      const activityMsg = posted.find(
+        (m) => m && typeof m === 'object' && (m as Record<string, unknown>).type === 'APP_ACTIVITY',
+      ) as Record<string, unknown> | undefined;
+      expect(activityMsg?.source).toBe('home');
+      expect(activityMsg?.event).toBe('design_saved');
+      expect(activityMsg?.target).toBe('cloud');
+      expect(activityMsg?.meta).toEqual({ storage: 'cloud', state: 'VIC' });
+      expect(typeof activityMsg?.sessionId).toBe('string');
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+        originalActEnv;
+      if (originalParentDescriptor) {
+        Object.defineProperty(window, 'parent', originalParentDescriptor);
+      }
+    }
+  });
+
+  it('sends standalone zero-PII beacons via navigator.sendBeacon and strips filenames/PII', () => {
+    expect(extractSafeFileExtension('Client_Smith_Lot42.DXF')).toBe('dxf');
+    expect(extractSafeFileExtension('confidential.ifc')).toBe('ifc');
+    expect(extractSafeFileExtension('no-extension', 'PDF')).toBe('pdf');
+
+    const beaconSpy = vi.fn().mockReturnValue(true);
+    Object.defineProperty(navigator, 'sendBeacon', {
+      configurable: true,
+      value: beaconSpy,
+    });
+
+    const emitted = emitActivity('cad_imported', 'dxf', {
+      ext: 'dxf',
+      state: 'NSW',
+      fileName: 'Client_Smith_Lot42.dxf',
+      userEmail: 'owner@example.com',
+    });
+
+    expect(beaconSpy).toHaveBeenCalledTimes(1);
+    const [url, rawBody] = beaconSpy.mock.calls[0] as [string, string];
+    expect(url).toBe(ACTIVITY_ENDPOINT);
+    const parsed = JSON.parse(rawBody) as Record<string, unknown>;
+    expect(parsed.source).toBe('home');
+    expect(parsed.event).toBe('cad_imported');
+    expect(parsed.target).toBe('dxf');
+    expect(parsed.meta).toEqual({ ext: 'dxf', state: 'NSW' });
+    expect(parsed.sessionId).toBe(emitted?.sessionId);
+    expect(rawBody).not.toContain('Client_Smith');
+    expect(rawBody).not.toContain('owner@example.com');
+  });
+
+  it('attaches Bearer token in copilotClient and surfaces 401 requiresAuth and 429 quotaExceeded', async () => {
+    const estate = ACTIVE_TRADING_ESTATES[0];
+    const lot = makeSampleLot();
+    const design = createInitialDesignForEstate(estate, lot);
+    const report = evaluateDualGateCompliance(lot, estate, design);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ error: AI_AUTH_REQUIRED_ERROR, requiresAuth: true }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ error: AI_QUOTA_EXCEEDED_ERROR, quotaExceeded: true }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+    const res401 = await queryAiDesignCopilot('Explain estate restrictions', lot, estate, design, report);
+    expect(res401.requiresAuth).toBe(true);
+    expect(res401.notice).toBe(AI_AUTH_REQUIRED_ERROR);
+
+    const res429 = await queryAiDesignCopilot('Explain estate restrictions', lot, estate, design, report, {
+      accessToken: 'my-supabase-jwt',
+    });
+    expect(res429.quotaExceeded).toBe(true);
+    expect(res429.notice).toBe(AI_QUOTA_EXCEEDED_ERROR);
+
+    const secondHeaders = new Headers((fetchSpy.mock.calls[1]?.[1] as RequestInit | undefined)?.headers);
+    expect(secondHeaders.get('authorization')).toBe('Bearer my-supabase-jwt');
+  });
+});

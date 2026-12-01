@@ -144,6 +144,22 @@ export type ChildToHostMessage =
       level?: ToastLevel;
       title: string;
       message?: string;
+    }
+  | {
+      type: 'REQUEST_AUTH';
+      appId?: string;
+      sourceAppId?: string;
+      reason?: string;
+    }
+  | {
+      type: 'APP_ACTIVITY';
+      appId?: string;
+      source: 'home';
+      event: string;
+      target?: string;
+      meta?: Record<string, string | number | boolean>;
+      sessionId: string;
+      ts: string;
     };
 
 export type OSTheme = 'dark' | 'light';
@@ -168,6 +184,12 @@ export type HostToChildMessage =
     }
   | { type: 'OS_THEME_SYNC'; theme: OSTheme }
   | { type: 'OS_PAYLOAD'; payload: Record<string, unknown> }
+  | {
+      type: 'OS_AUTH_HANDOFF';
+      handoffCode: string;
+      appId?: string;
+      expiresAt?: string;
+    }
   | {
       type: 'OS_PROJECT_SYNC';
       project: SiteProject;

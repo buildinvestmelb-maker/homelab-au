@@ -7,15 +7,30 @@ import {
   type OSTheme,
   type SiteProject,
 } from './types';
+import {
+  exchangeOsAuthHandoff,
+  type HomeLabUserSession,
+} from '../data/cloudHomeStore';
+import {
+  emitActivity as emitZeroPiiActivity,
+  type ActivityMetaInput,
+} from '../lib/activity';
 import type { ComplianceReport, HomeDesignModel, LotGeometry } from '../types/homeDesign';
 
 const APP_ID = 'homelab-au' as const;
+
+export { emitZeroPiiActivity as emitActivity };
 
 export function isHostToChildMessage(data: unknown): data is HostToChildMessage {
   if (!data || typeof data !== 'object') return false;
   const msg = data as Record<string, unknown>;
   if (msg.type === 'OS_THEME_SYNC') {
     return msg.theme === 'dark' || msg.theme === 'light';
+  }
+  if (msg.type === 'OS_AUTH_HANDOFF') {
+    if (typeof msg.handoffCode !== 'string') return false;
+    const code = msg.handoffCode.trim();
+    return code.length >= 32 && code.length <= 128 && !/\s/.test(code);
   }
   return (
     msg.type === 'OS_INIT' ||
@@ -34,6 +49,7 @@ export interface UseHomeLabBridgeParams {
   onRenderStateChange: (active: boolean) => void;
   onBridgeModeChange: (embedded: boolean) => void;
   onThemeChange?: (theme: OSTheme) => void;
+  onAuthSession?: (session: HomeLabUserSession) => void;
 }
 
 export function useOSBridge({
@@ -45,9 +61,13 @@ export function useOSBridge({
   onRenderStateChange,
   onBridgeModeChange,
   onThemeChange,
+  onAuthSession,
 }: UseHomeLabBridgeParams) {
   const hostOriginRef = useRef<string>('*');
   const lastPatchHashRef = useRef<string>('');
+  const handledHandoffCodesRef = useRef<Set<string>>(new Set());
+  const onAuthSessionRef = useRef(onAuthSession);
+  onAuthSessionRef.current = onAuthSession;
 
   const postToParent = useCallback((message: ChildToHostMessage) => {
     if (typeof window === 'undefined' || !window.parent || window.parent === window) {
@@ -90,6 +110,20 @@ export function useOSBridge({
         if (msg.theme === 'dark' || msg.theme === 'light') {
           onThemeChange?.(msg.theme);
         }
+      } else if (msg.type === 'OS_AUTH_HANDOFF') {
+        const code = msg.handoffCode.trim();
+        if (handledHandoffCodesRef.current.has(code)) {
+          return;
+        }
+        if (handledHandoffCodesRef.current.size > 50) {
+          handledHandoffCodesRef.current.clear();
+        }
+        handledHandoffCodesRef.current.add(code);
+        void exchangeOsAuthHandoff(code).then((nextSession) => {
+          if (nextSession) {
+            onAuthSessionRef.current?.(nextSession);
+          }
+        });
       } else if (msg.type === 'OS_PROJECT_SYNC') {
         if (msg.sourceAppId !== APP_ID && msg.project) {
           onInboundProject(msg.project);
@@ -182,5 +216,27 @@ export function useOSBridge({
     [lot.state, postToParent, report.australianSquares, report.estimatedBuildCostAud, report.totalGfaSqm],
   );
 
-  return { openCompanionApp };
+  const requestAuth = useCallback(
+    (reason?: string) => {
+      postToParent({
+        type: 'REQUEST_AUTH',
+        appId: APP_ID,
+        sourceAppId: APP_ID,
+        ...(reason ? { reason } : {}),
+      });
+    },
+    [postToParent],
+  );
+
+  const emitActivity = useCallback(
+    (event: string, target?: string, meta?: ActivityMetaInput) => {
+      emitZeroPiiActivity(event, target, meta, {
+        hostOrigin: hostOriginRef.current,
+        postToParent,
+      });
+    },
+    [postToParent],
+  );
+
+  return { openCompanionApp, requestAuth, emitActivity };
 }

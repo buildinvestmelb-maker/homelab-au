@@ -62,7 +62,7 @@ export function AuthWelcomeScreen({
     <div
       aria-label="Home.lab Cloud Sync and Account Sign In"
       aria-modal="true"
-      className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
       onClick={(e) => {
         if (onClose && e.target === e.currentTarget) onClose();
       }}

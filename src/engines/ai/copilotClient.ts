@@ -13,6 +13,13 @@ export interface CopilotResponse {
   provider: 'cloud-ai' | 'deterministic-solver';
   proposedActionLabel?: string;
   proposedPatch?: Partial<HomeDesignModel>;
+  requiresAuth?: boolean;
+  quotaExceeded?: boolean;
+  notice?: string;
+}
+
+export interface CopilotQueryOptions {
+  accessToken?: string | null;
 }
 
 /**
@@ -150,6 +157,7 @@ export async function queryAiDesignCopilot(
   estate: EstateGuidelineProfile,
   design: HomeDesignModel,
   report: ComplianceReport,
+  options?: CopilotQueryOptions,
 ): Promise<CopilotResponse> {
   const trimmed = prompt.trim();
   if (!trimmed) {
@@ -165,9 +173,15 @@ export async function queryAiDesignCopilot(
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 9000);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = options?.accessToken?.trim();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
     const res = await fetch('/api/ai-copilot', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       signal: controller.signal,
       body: JSON.stringify({
         prompt: trimmed,
@@ -187,6 +201,36 @@ export async function queryAiDesignCopilot(
       }),
     });
     window.clearTimeout(timer);
+
+    if (res.status === 401) {
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        requiresAuth?: boolean;
+      };
+      if (data.requiresAuth) {
+        return {
+          ...localResult,
+          requiresAuth: true,
+          notice:
+            data.error ||
+            'Sign in with your free Lab Account to use AI Studio Copilot and renders.',
+        };
+      }
+    }
+
+    if (res.status === 429) {
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        quotaExceeded?: boolean;
+      };
+      return {
+        ...localResult,
+        quotaExceeded: Boolean(data.quotaExceeded ?? true),
+        notice:
+          data.error ||
+          'You have reached today’s AI usage limit. CAD, Dual-Gate compliance checks and exports remain unlimited.',
+      };
+    }
 
     if (res.ok) {
       const data = (await res.json()) as { reply?: string; provider?: 'cloud-ai' | 'deterministic-solver' };
