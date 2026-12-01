@@ -43,6 +43,7 @@ interface ExportsAndHistoryPanelProps {
   onOpenProject: (project: SavedHomeProject) => void;
   onDeleteProject: (projectId: string) => Promise<void>;
   onOpenCompanion: (app: 'cutsheet-au' | 'enviro-sim-au' | 'feaso-os' | 'formgen-au') => void;
+  onPackExported?: (format: 'pdf' | 'dxf' | 'ifc' | 'csv', variant?: string) => void;
 }
 
 export function ExportsAndHistoryPanel({
@@ -60,6 +61,7 @@ export function ExportsAndHistoryPanel({
   onOpenProject,
   onDeleteProject,
   onOpenCompanion,
+  onPackExported,
 }: ExportsAndHistoryPanelProps) {
   const [exportBusy, setExportBusy] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -70,6 +72,13 @@ export function ExportsAndHistoryPanel({
     setExportBusy(key);
     try {
       await fn();
+      if (key === 'a3pdf') {
+        onPackExported?.('pdf', 'a3-drawing-set');
+      } else if (key === 'pdf') {
+        onPackExported?.('pdf', 'compliance-pack');
+      } else if (key === 'dxf' || key === 'ifc' || key === 'csv') {
+        onPackExported?.(key);
+      }
       setToast(`${label} downloaded cleanly.`);
     } catch {
       setToast(`Unable to generate ${label}. Please retry.`);

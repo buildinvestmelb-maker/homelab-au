@@ -41,6 +41,7 @@ import {
   deleteUserProject,
   getOrCreateGuestSession,
   getPrivateProjectById,
+  isSupabaseCloudConfigured,
   listUserProjects,
   loadActiveSession,
   loadWorkspaceDraft,
@@ -48,6 +49,7 @@ import {
   saveWorkspaceDraft,
   signOutUser,
 } from '../../data/cloudHomeStore';
+import { extractSafeFileExtension } from '../../lib/activity';
 import {
   ACTIVE_TRADING_ESTATES,
   getEstatesForState,
@@ -321,7 +323,11 @@ export function HomeLabPascalStudio() {
     [solverOpen, lot, estate],
   );
 
-  // @devaware/os-bridge companion app sync
+  // @devaware/os-bridge companion app sync, single-use SSO handoff & zero-PII activity capture
+  const isEmbeddedRef = useRef(false);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+
   const handleInboundOsProject = useCallback((project: SiteProject) => {
     setLot((prev) => ({
       ...prev,
@@ -335,21 +341,90 @@ export function HomeLabPascalStudio() {
   }, []);
 
   const noopRenderChange = useCallback(() => {}, []);
-  const noopBridgeChange = useCallback(() => {}, []);
+  const handleBridgeModeChange = useCallback((embedded: boolean) => {
+    isEmbeddedRef.current = embedded;
+  }, []);
   const handleOsThemeChange = useCallback((theme: 'dark' | 'light') => {
     setStudioTheme(theme === 'light' ? 'paper' : 'graphite');
   }, []);
+  const handleOsAuthSession = useCallback((nextSession: HomeLabUserSession) => {
+    const prev = sessionRef.current;
+    if (
+      !prev.isGuest &&
+      prev.userId === nextSession.userId &&
+      prev.accessToken === nextSession.accessToken
+    ) {
+      return;
+    }
+    if (!prev.isGuest && prev.userId !== nextSession.userId) {
+      resetOnEmptyRef.current = true;
+    }
+    if (prev.isGuest) {
+      setActiveProjectId(null);
+    }
+    setSession(nextSession);
+    setAuthModalOpen(false);
+    setAuthNotice(null);
+    setAiError(null);
+    setStatusBanner({
+      tone: 'ok',
+      text: `Lab Account connected (${nextSession.displayName}). Cloud Sync active.`,
+    });
+  }, []);
 
-  const { openCompanionApp } = useOSBridge({
+  const { openCompanionApp, requestAuth, emitActivity } = useOSBridge({
     projectName,
     lot,
     design,
     report,
     onInboundProject: handleInboundOsProject,
     onRenderStateChange: noopRenderChange,
-    onBridgeModeChange: noopBridgeChange,
+    onBridgeModeChange: handleBridgeModeChange,
     onThemeChange: handleOsThemeChange,
+    onAuthSession: handleOsAuthSession,
   });
+
+  const promptForLabAuth = useCallback(
+    (reason?: string) => {
+      if (isEmbeddedRef.current) {
+        requestAuth(reason);
+        return;
+      }
+      if (reason) {
+        setAuthNotice(reason);
+      }
+      setAuthModalOpen(true);
+    },
+    [requestAuth],
+  );
+
+  // Zero-PII milestone: app_loaded (once per studio mount)
+  const appLoadedEmittedRef = useRef(false);
+  useEffect(() => {
+    if (appLoadedEmittedRef.current) return;
+    appLoadedEmittedRef.current = true;
+    emitActivity('app_loaded', isEmbeddedRef.current ? 'embedded' : 'standalone', {
+      state: lotRef.current.state,
+    });
+  }, [emitActivity]);
+
+  // Zero-PII milestone: compliance_audit (state + pass/hold) on status transitions
+  const lastAuditSignatureRef = useRef('');
+  useEffect(() => {
+    const status = report.readyForSubmission ? 'pass' : 'hold';
+    const sig = `${lot.state}:${status}:${report.gate1FailCount === 0}:${report.gate2FailCount === 0}`;
+    if (sig === lastAuditSignatureRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastAuditSignatureRef.current = sig;
+      emitActivity('compliance_audit', status, {
+        state: lot.state,
+        status,
+        gate1_pass: report.gate1FailCount === 0,
+        gate2_pass: report.gate2FailCount === 0,
+      });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [emitActivity, lot.state, report.gate1FailCount, report.gate2FailCount, report.readyForSubmission]);
 
   // Sync URL back/forward navigation cleanly without remounting Pascal Editor
   useEffect(() => {
@@ -704,12 +779,13 @@ export function HomeLabPascalStudio() {
       setScene(nextScene);
       setDesign(syncSceneToComplianceModel(base, nextLot, nextScene));
       pushSceneToPascal(nextScene, nextLot, nextEstate, projectName);
+      emitActivity('estate_selected', nextState, { state: nextState });
       setStatusBanner({
         tone: 'info',
         text: `Switched jurisdiction to ${nextState} (${nextEstate.estateName}). Gate 1 & Gate 2 updated live.`,
       });
     },
-    [lot, estate, scene.typology, projectName, pushSceneToPascal],
+    [lot, estate, scene.typology, projectName, pushSceneToPascal, emitActivity],
   );
 
   // Estate selection (catalog or custom uploaded/pasted guideline)
@@ -730,13 +806,14 @@ export function HomeLabPascalStudio() {
       setScene(nextScene);
       setDesign(synced);
       pushSceneToPascal(nextScene, nextLot, nextEstate, projectName);
+      emitActivity('estate_selected', nextEstate.state, { state: nextEstate.state });
       navigateTab('studio');
       setStatusBanner({
         tone: 'ok',
         text: `Active trading estate set to ${nextEstate.estateName} (${nextEstate.state}). Covenant rules loaded into Gate 1.`,
       });
     },
-    [lot, scene.typology, projectName, pushSceneToPascal, navigateTab],
+    [lot, scene.typology, projectName, pushSceneToPascal, emitActivity, navigateTab],
   );
 
   const handleUpdateEstateRules = useCallback(
@@ -854,7 +931,26 @@ export function HomeLabPascalStudio() {
       setAiBusy(true);
       void (async () => {
         try {
-          const res = await queryAiDesignCopilot(trimmed, lot, estate, design, report);
+          const accessToken =
+            session.provider === 'supabase' ? session.accessToken ?? null : null;
+          const res = await queryAiDesignCopilot(trimmed, lot, estate, design, report, {
+            accessToken,
+          });
+          if (res.requiresAuth) {
+            const msg =
+              res.notice ||
+              'Sign in with your free Lab Account to use AI Studio Copilot and renders.';
+            setAiError(msg);
+            promptForLabAuth(msg);
+            return;
+          }
+          if (res.quotaExceeded) {
+            setAiError(
+              res.notice ||
+                'You have reached today’s AI usage limit. CAD, Dual-Gate compliance checks and exports remain unlimited.',
+            );
+            return;
+          }
           const assistantMsg: AiChatMessage = {
             id: `a-${Date.now()}`,
             role: 'assistant',
@@ -876,7 +972,7 @@ export function HomeLabPascalStudio() {
         }
       })();
     },
-    [aiBusy, lot, estate, design, report],
+    [aiBusy, lot, estate, design, report, session.provider, session.accessToken, promptForLabAuth],
   );
 
   const handleApplyProposedPatch = useCallback(
@@ -897,6 +993,7 @@ export function HomeLabPascalStudio() {
   const handleImportSuccess = useCallback(
     (result: ImportExecutionResult) => {
       setImportedAsset(result.asset);
+      const safeExt = extractSafeFileExtension(result.asset.fileName, result.asset.format);
 
       let nextLot = lot;
       if (result.suggestedLotPatch) {
@@ -912,6 +1009,11 @@ export function HomeLabPascalStudio() {
         nextEstate = result.extractedGuideline;
         setEstate(result.extractedGuideline);
       }
+
+      emitActivity('cad_imported', safeExt, {
+        ext: safeExt,
+        state: nextLot.state,
+      });
 
       if (result.asset.pascalSceneGraph) {
         const pg = result.asset.pascalSceneGraph as SceneGraph;
@@ -952,7 +1054,7 @@ export function HomeLabPascalStudio() {
         text: result.plainEnglishSummary,
       });
     },
-    [lot, estate, scene, projectName, pushSceneToPascal],
+    [lot, estate, scene, projectName, pushSceneToPascal, emitActivity],
   );
 
   const handleConvertDxfToWalls = useCallback(() => {
@@ -1069,6 +1171,16 @@ export function HomeLabPascalStudio() {
       });
       const updatedList = await listUserProjects(session);
       setSavedProjects(updatedList);
+      const saveStorage: 'cloud' | 'local' =
+        isSupabaseCloudConfigured() &&
+        session.provider === 'supabase' &&
+        Boolean(session.accessToken)
+          ? 'cloud'
+          : 'local';
+      emitActivity('design_saved', saveStorage, {
+        storage: saveStorage,
+        state: lot.state,
+      });
       setStatusBanner({
         tone: 'ok',
         text: session.isGuest
@@ -1098,6 +1210,7 @@ export function HomeLabPascalStudio() {
     activeProjectId,
     importedAsset,
     report,
+    emitActivity,
   ]);
 
   const handleOpenSavedProject = useCallback(
@@ -1160,6 +1273,7 @@ export function HomeLabPascalStudio() {
       setSession(nextSession);
       setAuthModalOpen(false);
       setAuthNotice(null);
+      setAiError(null);
       setStatusBanner({
         tone: 'ok',
         text: `Signed in as ${nextSession.displayName}. Private account storage active.`,
@@ -1187,6 +1301,11 @@ export function HomeLabPascalStudio() {
         '../../engines/export/a3DrawingSetExport'
       );
       downloadCouncilA3DrawingSetPdf(projectName, lot, estate, scene, metrics, report);
+      emitActivity('pack_exported', 'pdf', {
+        format: 'pdf',
+        pack: 'a3-drawing-set',
+        state: lot.state,
+      });
       setStatusBanner({
         tone: 'ok',
         text: '4-Sheet Landscape A3 Council / DAP Drawing Set (.PDF) downloaded.',
@@ -1197,7 +1316,7 @@ export function HomeLabPascalStudio() {
         text: 'Unable to build the 4-Sheet A3 PDF right now. Please retry.',
       });
     }
-  }, [projectName, lot, estate, scene, metrics, report]);
+  }, [projectName, lot, estate, scene, metrics, report, emitActivity]);
 
   // 1-Click ArchViz Presentation Plate directly from Pascal's live 3D Canvas
   const handleCaptureArchVizPlate = useCallback(async () => {
@@ -1268,9 +1387,13 @@ export function HomeLabPascalStudio() {
       let provider = 'Home.lab · Pascal 3D ArchViz Plate';
 
       try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (session.provider === 'supabase' && session.accessToken) {
+          headers.Authorization = `Bearer ${session.accessToken}`;
+        }
         const res = await fetch('/api/ai-render', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             imageDataUrl: finalUrl,
             style: studioTheme === 'graphite' ? 'golden-dusk' : 'pbr-daylight',
@@ -1283,6 +1406,29 @@ export function HomeLabPascalStudio() {
             finalUrl = data.imageDataUrl;
             provider = 'Cloud Photoreal + Pascal 3D Plate';
           }
+        } else if (res.status === 401) {
+          const data = (await res.json().catch(() => ({}))) as {
+            error?: string;
+            requiresAuth?: boolean;
+          };
+          if (data.requiresAuth) {
+            const msg =
+              data.error ||
+              'Sign in with your free Lab Account to use AI Studio Copilot and renders.';
+            setStatusBanner({ tone: 'info', text: msg });
+            promptForLabAuth(msg);
+          }
+        } else if (res.status === 429) {
+          const data = (await res.json().catch(() => ({}))) as {
+            error?: string;
+            quotaExceeded?: boolean;
+          };
+          setStatusBanner({
+            tone: 'info',
+            text:
+              data.error ||
+              'You have reached today’s AI usage limit. CAD, Dual-Gate compliance checks and exports remain unlimited.',
+          });
         }
       } catch {
         // Stay with high-res browser graded plate
@@ -1299,7 +1445,16 @@ export function HomeLabPascalStudio() {
         text: 'Unable to capture the 3D viewport plate right now. Please retry.',
       });
     }
-  }, [projectName, estate.estateName, lot, report, studioTheme]);
+  }, [
+    projectName,
+    estate.estateName,
+    lot,
+    report,
+    studioTheme,
+    session.provider,
+    session.accessToken,
+    promptForLabAuth,
+  ]);
 
   // Context value powering our custom Pascal v2 sidebar tabs & viewer toolbars
   const studioContextValue = useMemo<HomeLabStudioContextValue>(
@@ -1480,6 +1635,13 @@ export function HomeLabPascalStudio() {
               onDeleteProject={handleDeleteSavedProject}
               onOpenCompanion={openCompanionApp}
               onOpenProject={handleOpenSavedProject}
+              onPackExported={(format, variant) =>
+                emitActivity('pack_exported', format, {
+                  format,
+                  ...(variant ? { pack: variant } : {}),
+                  state: lot.state,
+                })
+              }
               projectName={projectName}
               report={report}
               savedProjects={savedProjects}
@@ -1617,7 +1779,7 @@ export function HomeLabPascalStudio() {
           {session.isGuest ? (
             <button
               type="button"
-              onClick={() => setAuthModalOpen(true)}
+              onClick={() => promptForLabAuth()}
               title="Optional Cloud Sync and private account storage"
               className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-none border border-[var(--studio-border)] bg-transparent text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)] hover:border-[var(--studio-border-strong)] font-mono text-[10px] uppercase tracking-[0.04em] cursor-pointer"
             >

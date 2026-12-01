@@ -16,6 +16,7 @@ export interface HomeLabUserSession {
   displayName: string;
   provider: 'supabase' | 'local-vault';
   accessToken?: string;
+  refreshToken?: string;
   isGuest?: boolean;
 }
 
@@ -217,6 +218,193 @@ export function signOutUser(): void {
   persistSession(null);
 }
 
+export interface CloudSessionTokens {
+  access_token: string;
+  refresh_token?: string;
+  user?: {
+    id?: string;
+    email?: string;
+    display_name?: string;
+    user_metadata?: {
+      display_name?: string;
+    };
+  };
+}
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2 || !parts[1]) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const decoded =
+      typeof atob === 'function'
+        ? atob(padded)
+        : Buffer.from(padded, 'base64').toString('utf8');
+    const parsed = JSON.parse(decoded) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Applies a verified Supabase access/refresh token pair (e.g. from single-use OS Bridge SSO
+ * handoff exchange) and immediately activates Cloud Sync with zero second sign-in.
+ */
+export async function setSession(
+  tokens: CloudSessionTokens,
+): Promise<HomeLabUserSession | null> {
+  const accessToken = typeof tokens?.access_token === 'string' ? tokens.access_token.trim() : '';
+  const refreshToken =
+    typeof tokens?.refresh_token === 'string' && tokens.refresh_token.trim()
+      ? tokens.refresh_token.trim()
+      : undefined;
+
+  if (!accessToken) {
+    return null;
+  }
+
+  let userId = typeof tokens.user?.id === 'string' ? tokens.user.id.trim() : '';
+  let email = typeof tokens.user?.email === 'string' ? tokens.user.email.trim().toLowerCase() : '';
+  let displayName =
+    tokens.user?.display_name?.trim() ||
+    tokens.user?.user_metadata?.display_name?.trim() ||
+    '';
+
+  if (!userId || !email) {
+    const supa = getSupabaseEnv();
+    if (supa) {
+      try {
+        const res = await fetch(`${supa.url}/auth/v1/user`, {
+          method: 'GET',
+          headers: {
+            apikey: supa.anonKey,
+            Authorization: `Bearer ${accessToken}`,
+          },
+        });
+        if (res.ok) {
+          const data = (await res.json().catch(() => ({}))) as {
+            id?: string;
+            email?: string;
+            user_metadata?: { display_name?: string };
+          };
+          userId = userId || data.id?.trim() || '';
+          email = email || data.email?.trim().toLowerCase() || '';
+          displayName = displayName || data.user_metadata?.display_name?.trim() || '';
+        }
+      } catch {
+        // Fall through to JWT claim extraction below
+      }
+    }
+  }
+
+  if (!userId || !email) {
+    const claims = decodeJwtPayload(accessToken);
+    if (claims) {
+      if (!userId && typeof claims.sub === 'string') {
+        userId = claims.sub.trim();
+      }
+      if (!email && typeof claims.email === 'string') {
+        email = claims.email.trim().toLowerCase();
+      }
+      if (
+        !displayName &&
+        claims.user_metadata &&
+        typeof claims.user_metadata === 'object' &&
+        typeof (claims.user_metadata as Record<string, unknown>).display_name === 'string'
+      ) {
+        displayName = ((claims.user_metadata as Record<string, unknown>).display_name as string).trim();
+      }
+    }
+  }
+
+  if (!userId || !email) {
+    return null;
+  }
+
+  const session: HomeLabUserSession = {
+    userId,
+    email,
+    displayName: displayName || email.split('@')[0] || 'Lab Member',
+    provider: 'supabase',
+    accessToken,
+    refreshToken,
+    isGuest: false,
+  };
+  persistSession(session);
+  return session;
+}
+
+const inFlightHandoffs = new Map<string, Promise<HomeLabUserSession | null>>();
+const completedHandoffCodes = new Set<string>();
+
+/**
+ * Exchanges a single-use OS Bridge SSO `handoffCode` via `POST /api/auth/exchange`
+ * strictly once per code and activates the returned Supabase session in `cloudHomeStore`.
+ */
+export async function exchangeOsAuthHandoff(
+  handoffCode: string,
+): Promise<HomeLabUserSession | null> {
+  const code = typeof handoffCode === 'string' ? handoffCode.trim() : '';
+  if (!code || code.length < 32 || code.length > 128 || /\s/.test(code)) {
+    return null;
+  }
+
+  const existing = inFlightHandoffs.get(code);
+  if (existing) {
+    return existing;
+  }
+  if (completedHandoffCodes.has(code)) {
+    return null;
+  }
+
+  const work = (async (): Promise<HomeLabUserSession | null> => {
+    try {
+      const res = await fetch('/api/auth/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handoffCode: code }),
+      });
+      if (!res.ok) {
+        return null;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        access_token?: string;
+        refresh_token?: string;
+        user?: {
+          id?: string;
+          email?: string;
+          display_name?: string;
+        };
+      };
+      if (!data.ok || !data.access_token) {
+        return null;
+      }
+      return await setSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        user: data.user,
+      });
+    } catch {
+      return null;
+    } finally {
+      if (completedHandoffCodes.size > 50) {
+        completedHandoffCodes.clear();
+      }
+      completedHandoffCodes.add(code);
+    }
+  })();
+
+  inFlightHandoffs.set(code, work);
+  try {
+    return await work;
+  } finally {
+    inFlightHandoffs.delete(code);
+  }
+}
+
 /**
  * Auto-provisions a stable device-local guest workspace session so visitors can
  * immediately design, edit, and save in Home.lab without a required login wall.
@@ -321,6 +509,7 @@ export async function signUpAccount(input: {
     });
     const body = (await res.json().catch(() => ({}))) as {
       access_token?: string;
+      refresh_token?: string;
       user?: { id?: string; email?: string };
       error_description?: string;
       msg?: string;
@@ -341,6 +530,7 @@ export async function signUpAccount(input: {
       displayName: cleanName,
       provider: 'supabase',
       accessToken: body.access_token,
+      refreshToken: body.refresh_token,
     };
     persistSession(session);
     return session;
@@ -397,6 +587,7 @@ export async function signInAccount(input: {
     });
     const body = (await res.json().catch(() => ({}))) as {
       access_token?: string;
+      refresh_token?: string;
       user?: { id?: string; email?: string; user_metadata?: { display_name?: string } };
       error_description?: string;
     };
@@ -409,6 +600,7 @@ export async function signInAccount(input: {
       displayName: body.user.user_metadata?.display_name || normalizedEmail.split('@')[0],
       provider: 'supabase',
       accessToken: body.access_token,
+      refreshToken: body.refresh_token,
     };
     persistSession(session);
     return session;

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { consumeAiDailyQuota, verifyAiAuth } from '../../../lib/aiAuthGuard';
 
 interface CopilotContextPayload {
   prompt?: string;
@@ -26,6 +27,11 @@ interface CopilotContextPayload {
  * Never returns stack traces or secret values to the browser.
  */
 export async function POST(request: Request): Promise<NextResponse> {
+  const auth = await verifyAiAuth(request);
+  if (!auth.allowed) {
+    return auth.response;
+  }
+
   let body: CopilotContextPayload | undefined;
   try {
     body = (await request.json()) as CopilotContextPayload;
@@ -42,6 +48,13 @@ export async function POST(request: Request): Promise<NextResponse> {
       { error: 'Please provide a valid design prompt under 1,000 characters.' },
       { status: 400, headers: { 'Cache-Control': 'no-store' } },
     );
+  }
+
+  if (auth.mode === 'authenticated') {
+    const quota = await consumeAiDailyQuota(auth.userId, 'homelab-au');
+    if (!quota.allowed) {
+      return quota.response;
+    }
   }
 
   const ctx = body?.context ?? {};
