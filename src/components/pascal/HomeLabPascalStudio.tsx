@@ -336,6 +336,9 @@ export function HomeLabPascalStudio() {
 
   const noopRenderChange = useCallback(() => {}, []);
   const noopBridgeChange = useCallback(() => {}, []);
+  const handleOsThemeChange = useCallback((theme: 'dark' | 'light') => {
+    setStudioTheme(theme === 'light' ? 'paper' : 'graphite');
+  }, []);
 
   const { openCompanionApp } = useOSBridge({
     projectName,
@@ -345,6 +348,7 @@ export function HomeLabPascalStudio() {
     onInboundProject: handleInboundOsProject,
     onRenderStateChange: noopRenderChange,
     onBridgeModeChange: noopBridgeChange,
+    onThemeChange: handleOsThemeChange,
   });
 
   // Sync URL back/forward navigation cleanly without remounting Pascal Editor
