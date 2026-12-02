@@ -489,17 +489,22 @@ describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handof
     const { useOSBridge } = await import('../src/bridge/useOSBridge');
     type CompanionAppId = import('../src/bridge/types').CompanionAppId;
 
-    const posted: unknown[] = [];
+    const posted: Array<{ msg: unknown; targetOrigin: string }> = [];
     const mockParent = {
-      postMessage: (msg: unknown) => {
-        posted.push(msg);
+      postMessage: (msg: unknown, targetOrigin: string) => {
+        posted.push({ msg, targetOrigin });
       },
     } as unknown as Window;
 
     const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+    const originalReferrerDescriptor = Object.getOwnPropertyDescriptor(document, 'referrer');
     Object.defineProperty(window, 'parent', {
       configurable: true,
       value: mockParent,
+    });
+    Object.defineProperty(document, 'referrer', {
+      configurable: true,
+      value: 'https://www.developmentawareness.com/computer',
     });
 
     const receivedThemes: Array<'dark' | 'light'> = [];
@@ -540,29 +545,40 @@ describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handof
         root.render(React.createElement(BridgeHarness));
       });
 
+      const DESKTOP = 'https://www.developmentawareness.com';
       await act(async () => {
         window.dispatchEvent(
           new MessageEvent('message', {
+            origin: DESKTOP,
+            source: mockParent,
             data: { type: 'OS_INIT', active: true, appId: 'homelab-au', windowId: 'w0' },
           }),
         );
         window.dispatchEvent(
           new MessageEvent('message', {
+            origin: DESKTOP,
+            source: mockParent,
             data: { type: 'OS_INIT', theme: 'light', active: true, appId: 'homelab-au', windowId: 'w1' },
           }),
         );
         window.dispatchEvent(
           new MessageEvent('message', {
+            origin: DESKTOP,
+            source: mockParent,
             data: { type: 'OS_THEME_SYNC', theme: 'dark' },
           }),
         );
         window.dispatchEvent(
           new MessageEvent('message', {
+            origin: 'https://developmentawareness.com',
+            source: mockParent,
             data: { type: 'OS_THEME_SYNC', theme: 'light' },
           }),
         );
         window.dispatchEvent(
           new MessageEvent('message', {
+            origin: DESKTOP,
+            source: mockParent,
             data: { type: 'OS_THEME_SYNC', theme: 'invalid' },
           }),
         );
@@ -585,6 +601,7 @@ describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handof
       });
 
       const openedIds = posted
+        .map((p) => p.msg)
         .filter(
           (m): m is { type: 'OPEN_APP'; targetAppId: string } =>
             Boolean(m && typeof m === 'object' && (m as Record<string, unknown>).type === 'OPEN_APP'),
@@ -592,6 +609,7 @@ describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handof
         .map((m) => m.targetAppId);
 
       expect(openedIds).toEqual(targets);
+      expect(posted.every((p) => p.targetOrigin !== '*')).toBe(true);
     } finally {
       await act(async () => {
         root.unmount();
@@ -601,6 +619,9 @@ describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handof
         originalActEnv;
       if (originalParentDescriptor) {
         Object.defineProperty(window, 'parent', originalParentDescriptor);
+      }
+      if (originalReferrerDescriptor) {
+        Object.defineProperty(document, 'referrer', originalReferrerDescriptor);
       }
     }
   });

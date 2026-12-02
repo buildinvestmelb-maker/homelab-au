@@ -1,3 +1,4 @@
+import { getVerifiedHostOrigin, isAllowedHostOrigin } from '../bridge/originGuard';
 import type { ChildToHostMessage } from '../bridge/types';
 
 export const ACTIVITY_ENDPOINT = 'https://development-awareness-website.vercel.app/api/activity';
@@ -167,14 +168,17 @@ export function emitActivity(
       options.postToParent(bridgeMsg);
       return payload;
     }
+    const targetOrigin =
+      options?.hostOrigin && isAllowedHostOrigin(options.hostOrigin)
+        ? options.hostOrigin
+        : getVerifiedHostOrigin();
+    if (!targetOrigin || !isAllowedHostOrigin(targetOrigin)) {
+      return payload;
+    }
     try {
-      window.parent.postMessage(bridgeMsg, options?.hostOrigin || '*');
+      window.parent.postMessage(bridgeMsg, targetOrigin);
     } catch {
-      try {
-        window.parent.postMessage(bridgeMsg, '*');
-      } catch {
-        // Safe standalone no-op
-      }
+      // Safe standalone no-op; never fall back to '*'
     }
     return payload;
   }
