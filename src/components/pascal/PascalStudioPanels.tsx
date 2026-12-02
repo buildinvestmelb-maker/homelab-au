@@ -73,6 +73,8 @@ export interface HomeLabStudioContextValue {
   messages: AiChatMessage[];
   aiBusy: boolean;
   aiError: string | null;
+  aiNotice: string | null;
+  archVizBusy: boolean;
   showB17Prism: boolean;
   setShowB17Prism: (v: boolean) => void;
   onSelectPreset: (id: TypologyPresetId) => void;
@@ -531,6 +533,7 @@ export function HomeLabAuditTabPanel() {
     messages,
     aiBusy,
     aiError,
+    aiNotice,
     onSendPrompt,
     onApplyProposedPatch,
     onAutoFixAll,
@@ -541,6 +544,7 @@ export function HomeLabAuditTabPanel() {
       <ComplianceAndCopilotRail
         aiBusy={aiBusy}
         aiError={aiError}
+        aiNotice={aiNotice}
         estate={estate}
         lot={lot}
         messages={messages}
@@ -649,7 +653,7 @@ export function PascalViewerToolbarLeft() {
  * Native Pascal DaylightMenu, QualityMenu, Edges toggle + 1-Click ArchViz Presentation Plate.
  */
 export function PascalViewerToolbarRight() {
-  const { onCaptureArchVizPlate } = useHomeLabStudio();
+  const { archVizBusy, onCaptureArchVizPlate } = useHomeLabStudio();
 
   return (
     <div className="inline-flex h-8 items-center gap-0.5 sm:gap-1 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-surface)]/95 px-1 sm:px-1.5 backdrop-blur-md">
@@ -673,13 +677,14 @@ export function PascalViewerToolbarRight() {
 
       <button
         type="button"
+        disabled={archVizBusy}
         aria-label="Capture High-Resolution ArchViz Presentation Plate"
         onClick={onCaptureArchVizPlate}
         title="Capture High-Resolution ArchViz Presentation Plate (.PNG)"
-        className="inline-flex h-6 items-center gap-1 rounded-none bg-[var(--studio-ink)] px-1.5 sm:px-2 text-[11px] font-semibold text-[var(--studio-bg)] hover:opacity-90 cursor-pointer"
+        className="inline-flex h-6 items-center gap-1 rounded-none bg-[var(--studio-ink)] px-1.5 sm:px-2 text-[11px] font-semibold text-[var(--studio-bg)] hover:opacity-90 disabled:opacity-60 cursor-pointer"
       >
         <Camera className="h-3.5 w-3.5" />
-        <span className="hidden sm:inline">ArchViz Plate</span>
+        <span className="hidden sm:inline">{archVizBusy ? 'Capturing…' : 'ArchViz Plate'}</span>
       </button>
     </div>
   );

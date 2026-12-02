@@ -24,6 +24,7 @@ interface ComplianceAndCopilotRailProps {
   messages: AiChatMessage[];
   aiBusy: boolean;
   aiError: string | null;
+  aiNotice?: string | null;
   onAutoFixAll: () => void;
   onSendPrompt: (prompt: string) => void;
   onApplyProposedPatch: (messageId: string, patch: Partial<HomeDesignModel>) => void;
@@ -66,6 +67,7 @@ export function ComplianceAndCopilotRail({
   messages,
   aiBusy,
   aiError,
+  aiNotice,
   onAutoFixAll,
   onSendPrompt,
   onApplyProposedPatch,
@@ -250,6 +252,20 @@ export function ComplianceAndCopilotRail({
             </button>
           ))}
         </div>
+
+        {aiNotice && (
+          <div
+            role="status"
+            className="rounded-none border px-2.5 py-2 text-xs"
+            style={{
+              borderColor: 'var(--studio-warn)',
+              backgroundColor: 'var(--studio-warn-bg)',
+              color: 'var(--studio-ink)',
+            }}
+          >
+            {aiNotice}
+          </div>
+        )}
 
         {(inputError || aiError) && (
           <div

@@ -13,6 +13,7 @@ export interface CopilotResponse {
   provider: 'cloud-ai' | 'deterministic-solver';
   proposedActionLabel?: string;
   proposedPatch?: Partial<HomeDesignModel>;
+  aiOff?: boolean;
   requiresAuth?: boolean;
   quotaExceeded?: boolean;
   notice?: string;
@@ -232,8 +233,52 @@ export async function queryAiDesignCopilot(
       };
     }
 
+    if (res.status === 503) {
+      const data = (await res.json().catch(() => ({}))) as {
+        status?: string;
+        aiOff?: boolean;
+        authUnconfigured?: boolean;
+        error?: string;
+      };
+      if (
+        data.status === 'ai_off' ||
+        data.aiOff ||
+        data.status === 'auth_unconfigured' ||
+        data.authUnconfigured
+      ) {
+        return {
+          ...localResult,
+          aiOff: true,
+          notice:
+            data.error ||
+            'AI is off. CAD, Dual-Gate compliance checks, and exports remain available.',
+        };
+      }
+      if (data.error) {
+        return {
+          ...localResult,
+          notice: data.error,
+        };
+      }
+    }
+
     if (res.ok) {
-      const data = (await res.json()) as { reply?: string; provider?: 'cloud-ai' | 'deterministic-solver' };
+      const data = (await res.json()) as {
+        status?: string;
+        aiOff?: boolean;
+        error?: string;
+        reply?: string;
+        provider?: 'cloud-ai' | 'deterministic-solver';
+      };
+      if (data.status === 'ai_off' || data.aiOff) {
+        return {
+          ...localResult,
+          aiOff: true,
+          notice:
+            data.error ||
+            'AI is off. CAD, Dual-Gate compliance checks, and exports remain available.',
+        };
+      }
       if (data.reply && data.provider === 'cloud-ai') {
         return {
           reply: data.reply,

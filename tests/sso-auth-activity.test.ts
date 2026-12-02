@@ -7,6 +7,8 @@ import { isHostToChildMessage, useOSBridge } from '../src/bridge/useOSBridge';
 import { loadActiveSession, setSession, signOutUser } from '../src/data/cloudHomeStore';
 import { ACTIVE_TRADING_ESTATES } from '../src/data/tradingEstates';
 import { queryAiDesignCopilot } from '../src/engines/ai/copilotClient';
+import { requestAiRenderEnhancement } from '../src/engines/ai/renderClient';
+import { ComplianceAndCopilotRail } from '../src/components/ComplianceAndCopilotRail';
 import {
   createInitialDesignForEstate,
   evaluateDualGateCompliance,
@@ -18,6 +20,8 @@ import {
 } from '../src/lib/activity';
 import {
   AI_AUTH_REQUIRED_ERROR,
+  AI_AUTH_UNCONFIGURED_ERROR,
+  AI_OFF_ERROR,
   AI_QUOTA_EXCEEDED_ERROR,
   enforceAiAuthAndQuota,
 } from '../src/lib/aiAuthGuard';
@@ -238,35 +242,157 @@ describe('POST /api/auth/exchange — single-use OS Bridge SSO handoff', () => {
   });
 });
 
-describe('aiAuthGuard & guarded AI API routes (/api/ai-copilot, /api/ai-render)', () => {
-  it('proceeds gracefully when Supabase env vars are unconfigured (local dev/tests)', async () => {
-    const req = new Request('https://homelab.example.com/api/ai-copilot', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: 'Explain estate restrictions' }),
+describe('aiAuthGuard & guarded AI API routes (/api/ai-copilot, /api/ai-render) — fail closed', () => {
+  it('checks provider key first and returns ai_off without reading or writing da_ai_usage_daily on both routes', async () => {
+    configureSupabaseEnv('25');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const copilotRes = await aiCopilotPost(
+      new Request('https://homelab.example.com/api/ai-copilot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-user-jwt',
+        },
+        body: JSON.stringify({ prompt: 'Explain estate restrictions' }),
+      }),
+    );
+    expect(copilotRes.status).toBe(503);
+    expect(copilotRes.headers.get('cache-control')).toBe('no-store');
+    expect(await copilotRes.json()).toEqual({
+      status: 'ai_off',
+      aiOff: true,
+      error: AI_OFF_ERROR,
     });
 
-    const guard = await enforceAiAuthAndQuota(req);
-    expect(guard).toEqual({ allowed: true, mode: 'unconfigured' });
+    // Even if OPENAI_API_KEY is set, /api/ai-render specifically requires GEMINI_API_KEY
+    process.env.OPENAI_API_KEY = 'sk-openai-only-not-gemini';
+    const renderRes = await aiRenderPost(
+      new Request('https://homelab.example.com/api/ai-render', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-user-jwt',
+        },
+        body: JSON.stringify({ imageDataUrl: 'data:image/png;base64,AAAA' }),
+      }),
+    );
+    expect(renderRes.status).toBe(503);
+    expect(renderRes.headers.get('cache-control')).toBe('no-store');
+    expect(await renderRes.json()).toEqual({
+      status: 'ai_off',
+      aiOff: true,
+      error: AI_OFF_ERROR,
+    });
 
-    const copilotRes = await aiCopilotPost(req);
-    expect(copilotRes.status).toBe(200);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('refuses when Supabase sign-in is not configured instead of running unchecked on both routes', async () => {
+    process.env.OPENAI_API_KEY = 'sk-test-openai-key';
+    process.env.GEMINI_API_KEY = 'gm-test-gemini-key';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const guard = await enforceAiAuthAndQuota(
+      new Request('https://homelab.example.com/api/ai-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Explain estate restrictions' }),
+      }),
+    );
+    expect(guard.allowed).toBe(false);
+    if (!guard.allowed) {
+      expect(guard.response.status).toBe(503);
+      expect(await guard.response.json()).toEqual({
+        status: 'auth_unconfigured',
+        authUnconfigured: true,
+        error: AI_AUTH_UNCONFIGURED_ERROR,
+      });
+    }
+
+    const copilotRes = await aiCopilotPost(
+      new Request('https://homelab.example.com/api/ai-copilot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer any-token',
+        },
+        body: JSON.stringify({ prompt: 'Explain estate restrictions' }),
+      }),
+    );
+    expect(copilotRes.status).toBe(503);
     expect(await copilotRes.json()).toEqual({
-      provider: 'deterministic-solver',
-      reply: '',
+      status: 'auth_unconfigured',
+      authUnconfigured: true,
+      error: AI_AUTH_UNCONFIGURED_ERROR,
     });
 
     const renderRes = await aiRenderPost(
       new Request('https://homelab.example.com/api/ai-render', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer any-token',
+        },
         body: JSON.stringify({ imageDataUrl: 'data:image/png;base64,AAAA' }),
       }),
     );
-    expect(renderRes.status).toBe(200);
+    expect(renderRes.status).toBe(503);
+    expect(await renderRes.json()).toEqual({
+      status: 'auth_unconfigured',
+      authUnconfigured: true,
+      error: AI_AUTH_UNCONFIGURED_ERROR,
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('rejects missing or invalid Bearer tokens with 401 requiresAuth when Supabase is configured', async () => {
+  it('treats AI_DAILY_LIMIT=0 as ai_off without reading or writing da_ai_usage_daily on both routes', async () => {
+    process.env.OPENAI_API_KEY = 'sk-test-openai-key';
+    process.env.GEMINI_API_KEY = 'gm-test-gemini-key';
+    configureSupabaseEnv('0');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const copilotRes = await aiCopilotPost(
+      new Request('https://homelab.example.com/api/ai-copilot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-user-jwt',
+        },
+        body: JSON.stringify({ prompt: 'Explain setbacks' }),
+      }),
+    );
+    expect(copilotRes.status).toBe(503);
+    expect(await copilotRes.json()).toEqual({
+      status: 'ai_off',
+      aiOff: true,
+      error: AI_OFF_ERROR,
+    });
+
+    const renderRes = await aiRenderPost(
+      new Request('https://homelab.example.com/api/ai-render', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-user-jwt',
+        },
+        body: JSON.stringify({ imageDataUrl: 'data:image/png;base64,AAAA' }),
+      }),
+    );
+    expect(renderRes.status).toBe(503);
+    expect(await renderRes.json()).toEqual({
+      status: 'ai_off',
+      aiOff: true,
+      error: AI_OFF_ERROR,
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects missing or invalid Bearer tokens with 401 requiresAuth when AI and Supabase are configured', async () => {
+    process.env.OPENAI_API_KEY = 'sk-test-openai-key';
+    process.env.GEMINI_API_KEY = 'gm-test-gemini-key';
     configureSupabaseEnv();
 
     // Missing header -> 401
@@ -310,7 +436,9 @@ describe('aiAuthGuard & guarded AI API routes (/api/ai-copilot, /api/ai-render)'
     });
   });
 
-  it('allows authenticated requests under AI_DAILY_LIMIT and enforces 429 once limit is reached', async () => {
+  it('normal path and over quota: allows authenticated requests under AI_DAILY_LIMIT, calls AI providers, and enforces 429 on both routes once limit is reached', async () => {
+    process.env.OPENAI_API_KEY = 'sk-test-openai-key';
+    process.env.GEMINI_API_KEY = 'gm-test-gemini-key';
     configureSupabaseEnv('2');
 
     let storedCount: number | null = null;
@@ -357,10 +485,47 @@ describe('aiAuthGuard & guarded AI API routes (/api/ai-copilot, /api/ai-render)'
         }
       }
 
+      if (url === 'https://api.openai.com/v1/chat/completions') {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: 'Front setback is 4.5 m minimum under Estate DAP Cl. 2.1.',
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      inlineData: {
+                        mimeType: 'image/png',
+                        data: 'BBBB',
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
       throw new Error(`Unexpected fetch URL: ${url}`);
     });
 
-    // Request 1 -> inserts count=1 -> 200
+    // Request 1 -> inserts count=1 -> 200 cloud-ai on /api/ai-copilot
     const r1 = await aiCopilotPost(
       new Request('https://homelab.example.com/api/ai-copilot', {
         method: 'POST',
@@ -372,9 +537,13 @@ describe('aiAuthGuard & guarded AI API routes (/api/ai-copilot, /api/ai-render)'
       }),
     );
     expect(r1.status).toBe(200);
+    expect(await r1.json()).toEqual({
+      provider: 'cloud-ai',
+      reply: 'Front setback is 4.5 m minimum under Estate DAP Cl. 2.1.',
+    });
     expect(storedCount).toBe(1);
 
-    // Request 2 -> increments count=2 -> 200 (on /api/ai-render sharing daily quota)
+    // Request 2 -> increments count=2 -> 200 cloud-photoreal on /api/ai-render
     const r2 = await aiRenderPost(
       new Request('https://homelab.example.com/api/ai-render', {
         method: 'POST',
@@ -386,9 +555,13 @@ describe('aiAuthGuard & guarded AI API routes (/api/ai-copilot, /api/ai-render)'
       }),
     );
     expect(r2.status).toBe(200);
+    expect(await r2.json()).toEqual({
+      provider: 'cloud-photoreal',
+      imageDataUrl: 'data:image/png;base64,BBBB',
+    });
     expect(storedCount).toBe(2);
 
-    // Request 3 -> count=2 >= limit=2 -> 429 quotaExceeded
+    // Request 3 -> count=2 >= limit=2 -> 429 quotaExceeded on /api/ai-copilot
     const r3 = await aiCopilotPost(
       new Request('https://homelab.example.com/api/ai-copilot', {
         method: 'POST',
@@ -402,6 +575,23 @@ describe('aiAuthGuard & guarded AI API routes (/api/ai-copilot, /api/ai-render)'
     expect(r3.status).toBe(429);
     expect(r3.headers.get('cache-control')).toBe('no-store');
     expect(await r3.json()).toEqual({
+      error: AI_QUOTA_EXCEEDED_ERROR,
+      quotaExceeded: true,
+    });
+
+    // Request 4 -> count=2 >= limit=2 -> 429 quotaExceeded on /api/ai-render
+    const r4 = await aiRenderPost(
+      new Request('https://homelab.example.com/api/ai-render', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-user-jwt',
+        },
+        body: JSON.stringify({ imageDataUrl: 'data:image/png;base64,AAAA' }),
+      }),
+    );
+    expect(r4.status).toBe(429);
+    expect(await r4.json()).toEqual({
       error: AI_QUOTA_EXCEEDED_ERROR,
       quotaExceeded: true,
     });
@@ -585,7 +775,11 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
     expect(rawBody).not.toContain('owner@example.com');
   });
 
-  it('attaches Bearer token in copilotClient and surfaces 401 requiresAuth and 429 quotaExceeded', async () => {
+  it('attaches Bearer token and surfaces ai_off, 401 requiresAuth, and 429 quotaExceeded calmly across copilotClient, renderClient, and UI', async () => {
+    const React = await import('react');
+    const { act } = await import('react');
+    const { createRoot } = await import('react-dom/client');
+
     const estate = ACTIVE_TRADING_ESTATES[0];
     const lot = makeSampleLot();
     const design = createInitialDesignForEstate(estate, lot);
@@ -593,6 +787,18 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
 
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ status: 'ai_off', aiOff: true, error: AI_OFF_ERROR }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ status: 'ai_off', aiOff: true, error: AI_OFF_ERROR }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({ error: AI_AUTH_REQUIRED_ERROR, requiresAuth: true }),
@@ -606,6 +812,26 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
         ),
       );
 
+    const resOffCopilot = await queryAiDesignCopilot(
+      'Explain estate restrictions',
+      lot,
+      estate,
+      design,
+      report,
+    );
+    expect(resOffCopilot.aiOff).toBe(true);
+    expect(resOffCopilot.notice).toContain('AI is off');
+    expect(resOffCopilot.reply.length).toBeGreaterThan(0);
+
+    const resOffRender = await requestAiRenderEnhancement({
+      imageDataUrl: 'data:image/png;base64,AAAA',
+      style: 'pbr-daylight',
+      summary: 'Sample home',
+    });
+    expect(resOffRender.aiOff).toBe(true);
+    expect(resOffRender.notice).toContain('AI is off');
+    expect(resOffRender.provider).toBe('local-photoreal-studio');
+
     const res401 = await queryAiDesignCopilot('Explain estate restrictions', lot, estate, design, report);
     expect(res401.requiresAuth).toBe(true);
     expect(res401.notice).toBe(AI_AUTH_REQUIRED_ERROR);
@@ -616,7 +842,43 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
     expect(res429.quotaExceeded).toBe(true);
     expect(res429.notice).toBe(AI_QUOTA_EXCEEDED_ERROR);
 
-    const secondHeaders = new Headers((fetchSpy.mock.calls[1]?.[1] as RequestInit | undefined)?.headers);
-    expect(secondHeaders.get('authorization')).toBe('Bearer my-supabase-jwt');
+    const fourthHeaders = new Headers((fetchSpy.mock.calls[3]?.[1] as RequestInit | undefined)?.headers);
+    expect(fourthHeaders.get('authorization')).toBe('Bearer my-supabase-jwt');
+
+    // Verify ComplianceAndCopilotRail renders the calm 'AI is off' status notice cleanly
+    const originalActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(
+          React.createElement(ComplianceAndCopilotRail, {
+            lot,
+            estate,
+            report,
+            overlookingAlerts: 0,
+            messages: [],
+            aiBusy: false,
+            aiError: null,
+            aiNotice: AI_OFF_ERROR,
+            onAutoFixAll: () => {},
+            onSendPrompt: () => {},
+            onApplyProposedPatch: () => {},
+          }),
+        );
+      });
+      const statusEl = container.querySelector('[role="status"]');
+      expect(statusEl?.textContent).toContain('AI is off');
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+        originalActEnv;
+    }
   });
 });
