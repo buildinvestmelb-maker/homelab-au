@@ -213,7 +213,7 @@ export function exportCompliancePdfPack(
   report: ComplianceReport,
 ): void {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const mga = getMga2020FromLng(lot.lng);
+  const mga = getMga2020FromLng(lot.lng) ?? { mgaZone: 55, mgaEpsg: 'EPSG:7855' };
 
   // Header band (Route F Black + Ink + Amber)
   doc.setFillColor(0, 0, 0);

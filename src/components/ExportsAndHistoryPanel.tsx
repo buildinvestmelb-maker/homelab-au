@@ -19,6 +19,7 @@ import {
   downloadIfc4File,
   exportCompliancePdfPack,
 } from '../engines/export/exportEngine';
+import type { CompanionAppId } from '../bridge/types';
 import type { ArchitecturalScene, SceneMetricsSummary } from '../types/architecture';
 import type {
   ComplianceReport,
@@ -42,7 +43,7 @@ interface ExportsAndHistoryPanelProps {
   isGuest?: boolean;
   onOpenProject: (project: SavedHomeProject) => void;
   onDeleteProject: (projectId: string) => Promise<void>;
-  onOpenCompanion: (app: 'cutsheet-au' | 'enviro-sim-au' | 'feaso-os' | 'formgen-au') => void;
+  onOpenCompanion: (app: CompanionAppId) => void;
   onPackExported?: (format: 'pdf' | 'dxf' | 'ifc' | 'csv', variant?: string) => void;
 }
 
@@ -282,8 +283,8 @@ export function ExportsAndHistoryPanel({
             {(
               [
                 ['cutsheet-au', 'CutSheet.lab (Terrain & Cadastre)'],
-                ['enviro-sim-au', 'EnviroSim (Solar / BAL / Acoustics)'],
-                ['feaso-os', 'Feaso.lab (House & Land RLV)'],
+                ['feasolab-au', 'Feaso.lab (House & Land RLV)'],
+                ['property-ai-academy', 'Academy.lab (AI Learning)'],
               ] as const
             ).map(([appId, label]) => (
               <button
@@ -291,7 +292,7 @@ export function ExportsAndHistoryPanel({
                 type="button"
                 onClick={() => {
                   onOpenCompanion(appId);
-                  setToast(`Sent live design patch to ${label} over @devaware/os-bridge.`);
+                  setToast(`Opened ${label} via @development-awareness/lab-contract.`);
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] hover:bg-[var(--studio-surface-2)] text-xs text-[var(--studio-ink)] cursor-pointer"
               >

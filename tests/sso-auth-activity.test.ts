@@ -663,7 +663,6 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
 
     function Harness() {
       const { requestAuth, emitActivity: bridgeEmit } = useOSBridge({
-        projectName: 'Private Secret Client House',
         lot,
         design,
         report,
@@ -731,6 +730,7 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
       );
       const reqAuthMsg = reqAuthEntry?.msg as Record<string, unknown> | undefined;
       expect(reqAuthEntry?.targetOrigin).toBe('https://www.developmentawareness.com');
+      expect(reqAuthMsg?.protocolVersion).toBe('2.0');
       expect(reqAuthMsg?.appId).toBe('homelab-au');
       expect(reqAuthMsg?.reason).toBe('AI copilot sign-in required');
 
@@ -739,11 +739,11 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
       );
       const activityMsg = activityEntry?.msg as Record<string, unknown> | undefined;
       expect(activityEntry?.targetOrigin).toBe('https://www.developmentawareness.com');
-      expect(activityMsg?.source).toBe('home');
+      expect(activityMsg?.protocolVersion).toBe('2.0');
+      expect(activityMsg?.appId).toBe('homelab-au');
       expect(activityMsg?.event).toBe('design_saved');
       expect(activityMsg?.target).toBe('cloud');
       expect(activityMsg?.meta).toEqual({ storage: 'cloud', state: 'VIC' });
-      expect(typeof activityMsg?.sessionId).toBe('string');
       expect(posted.every((p) => p.targetOrigin !== '*')).toBe(true);
     } finally {
       await act(async () => {
@@ -793,7 +793,6 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
 
     function Harness() {
       useOSBridge({
-        projectName: 'Lockdown Test Residence',
         lot,
         design,
         report,
@@ -855,7 +854,7 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
       });
       expect(onThemeChange).toHaveBeenCalledWith('light');
       expect(postMessage).toHaveBeenCalledWith(
-        { type: 'APP_READY', appId: 'homelab-au', version: '1.0.0' },
+        { protocolVersion: '2.0', type: 'APP_READY', appId: 'homelab-au', appVersion: '5.0.0' },
         'https://www.developmentawareness.com',
       );
 

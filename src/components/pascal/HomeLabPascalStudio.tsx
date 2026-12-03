@@ -32,9 +32,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { AustralianState, SiteProject } from '../../bridge/types';
+import type {
+  AustralianState,
+  OsPatchRejectedMessageV2,
+  ProjectV2,
+} from '../../bridge/types';
 import { getMga2020FromLng } from '../../bridge/types';
-import { useOSBridge } from '../../bridge/useOSBridge';
+import { formatPatchRejectedNotice, useOSBridge } from '../../bridge/useOSBridge';
 import {
   type HomeLabUserSession,
   clearWorkspaceDraft,
@@ -328,20 +332,25 @@ export function HomeLabPascalStudio() {
     [solverOpen, lot, estate],
   );
 
-  // @devaware/os-bridge companion app sync, single-use SSO handoff & zero-PII activity capture
+  // @development-awareness/lab-contract companion app sync, single-use SSO handoff & zero-PII activity capture
   const isEmbeddedRef = useRef(false);
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  const [userDesignEditSeq, setUserDesignEditSeq] = useState(0);
+  const markUserDesignEdit = useCallback(() => {
+    setUserDesignEditSeq((n) => n + 1);
+  }, []);
 
-  const handleInboundOsProject = useCallback((project: SiteProject) => {
+  const handleInboundOsProject = useCallback((project: ProjectV2) => {
     setLot((prev) => ({
       ...prev,
-      state: project.location?.state ?? prev.state,
-      lga: project.location?.lga ?? prev.lga,
-      address: project.location?.address ?? prev.address,
-      parcelId: project.geometry?.parcelId ?? prev.parcelId,
-      lat: project.location?.lat ?? prev.lat,
-      lng: project.location?.lng ?? prev.lng,
+      state: project.site.state,
+      lga: project.site.lga ?? prev.lga,
+      address: project.site.address ?? prev.address,
+      parcelId: project.site.lotPlan ?? prev.parcelId,
+      lat: project.site.coordinates?.lat ?? prev.lat,
+      lng: project.site.coordinates?.lng ?? prev.lng,
+      balRating: project.environment.bal ?? prev.balRating,
     }));
   }, []);
 
@@ -376,17 +385,38 @@ export function HomeLabPascalStudio() {
       text: `Lab Account connected (${nextSession.displayName}). Cloud Sync active.`,
     });
   }, []);
+  const handleOsAuthSignOut = useCallback(() => {
+    if (sessionRef.current.isGuest) return;
+    signOutUser();
+    resetOnEmptyRef.current = true;
+    setActiveProjectId(null);
+    setAuthNotice(null);
+    setSession(getOrCreateGuestSession());
+    setStatusBanner({
+      tone: 'info',
+      text: 'Signed out from Lab Account. Returned to Local Studio storage on this device.',
+    });
+  }, []);
+  const handleOsPatchRejected = useCallback((rejection: OsPatchRejectedMessageV2) => {
+    setStatusBanner({
+      tone: 'err',
+      text: formatPatchRejectedNotice(rejection),
+    });
+  }, []);
 
   const { openCompanionApp, requestAuth, emitActivity } = useOSBridge({
-    projectName,
     lot,
     design,
     report,
+    scene,
+    userDesignEditSeq,
     onInboundProject: handleInboundOsProject,
     onRenderStateChange: noopRenderChange,
     onBridgeModeChange: handleBridgeModeChange,
     onThemeChange: handleOsThemeChange,
     onAuthSession: handleOsAuthSession,
+    onAuthSignOut: handleOsAuthSignOut,
+    onPatchRejected: handleOsPatchRejected,
   });
 
   const promptForLabAuth = useCallback(
@@ -520,21 +550,33 @@ export function HomeLabPascalStudio() {
         if (syncingToPascalRef.current) return;
         const liveGraph = getLivePascalGraph();
         if (Object.keys(liveGraph.nodes ?? {}).length === 0) return;
+        const prevScene = sceneRef.current;
         const extracted = extractArchitecturalSceneFromPascal(
           liveGraph,
           lotRef.current,
-          sceneRef.current,
+          prevScene,
         );
+        const prevMetrics = computeSceneMetrics(lotRef.current, prevScene);
+        const nextMetrics = computeSceneMetrics(lotRef.current, extracted);
+        const geometryChanged =
+          extracted.storeys !== prevScene.storeys ||
+          extracted.dwellingCount !== prevScene.dwellingCount ||
+          extracted.typology !== prevScene.typology ||
+          Math.abs(nextMetrics.totalGfaSqm - prevMetrics.totalGfaSqm) >= 0.05 ||
+          Math.abs(nextMetrics.footprintSqm - prevMetrics.footprintSqm) >= 0.05;
         setScene(extracted);
         setDesign((prev) => syncSceneToComplianceModel(prev, lotRef.current, extracted));
         setDraftTick((t) => t + 1);
+        if (initialRenderSyncedRef.current && geometryChanged) {
+          markUserDesignEdit();
+        }
       }, 220);
     });
     return () => {
       if (timer !== null) window.clearTimeout(timer);
       unsub();
     };
-  }, [session.userId]);
+  }, [session.userId, markUserDesignEdit]);
 
   const skipNextDraftSaveRef = useRef(true);
 
@@ -722,13 +764,14 @@ export function HomeLabPascalStudio() {
       const synced = syncSceneToComplianceModel(baseDesign, nextLot, nextScene);
       setScene(nextScene);
       setDesign(synced);
+      markUserDesignEdit();
       pushSceneToPascal(nextScene, nextLot, estate, projectName);
       setStatusBanner({
         tone: 'info',
         text: `Loaded "${meta?.title ?? presetId}" directly into Pascal 2D/3D BIM.`,
       });
     },
-    [lot, estate, projectName, pushSceneToPascal],
+    [lot, estate, projectName, pushSceneToPascal, markUserDesignEdit],
   );
 
   // Lot change with strict validation
@@ -751,6 +794,7 @@ export function HomeLabPascalStudio() {
       };
       setScene(styled);
       setDesign((prev) => syncSceneToComplianceModel(prev, candidate, styled));
+      markUserDesignEdit();
       pushSceneToPascal(styled, candidate, estate, projectName);
     },
     [
@@ -762,6 +806,7 @@ export function HomeLabPascalStudio() {
       estate,
       projectName,
       pushSceneToPascal,
+      markUserDesignEdit,
     ],
   );
 
@@ -783,6 +828,7 @@ export function HomeLabPascalStudio() {
       const base = createInitialDesignForEstate(nextEstate, nextLot);
       setScene(nextScene);
       setDesign(syncSceneToComplianceModel(base, nextLot, nextScene));
+      markUserDesignEdit();
       pushSceneToPascal(nextScene, nextLot, nextEstate, projectName);
       emitActivity('estate_selected', nextState, { state: nextState });
       setStatusBanner({
@@ -790,7 +836,7 @@ export function HomeLabPascalStudio() {
         text: `Switched jurisdiction to ${nextState} (${nextEstate.estateName}). Gate 1 & Gate 2 updated live.`,
       });
     },
-    [lot, estate, scene.typology, projectName, pushSceneToPascal, emitActivity],
+    [lot, estate, scene.typology, projectName, pushSceneToPascal, emitActivity, markUserDesignEdit],
   );
 
   // Estate selection (catalog or custom uploaded/pasted guideline)
@@ -810,6 +856,7 @@ export function HomeLabPascalStudio() {
       const synced = syncSceneToComplianceModel(base, nextLot, nextScene);
       setScene(nextScene);
       setDesign(synced);
+      markUserDesignEdit();
       pushSceneToPascal(nextScene, nextLot, nextEstate, projectName);
       emitActivity('estate_selected', nextEstate.state, { state: nextEstate.state });
       navigateTab('studio');
@@ -818,7 +865,7 @@ export function HomeLabPascalStudio() {
         text: `Active trading estate set to ${nextEstate.estateName} (${nextEstate.state}). Covenant rules loaded into Gate 1.`,
       });
     },
-    [lot, scene.typology, projectName, pushSceneToPascal, emitActivity, navigateTab],
+    [lot, scene.typology, projectName, pushSceneToPascal, emitActivity, navigateTab, markUserDesignEdit],
   );
 
   const handleUpdateEstateRules = useCallback(
@@ -843,6 +890,7 @@ export function HomeLabPascalStudio() {
       }
       setLotValidationError(null);
       setDesign((prev) => ({ ...prev, ...patch }));
+      markUserDesignEdit();
       if (
         patch.roofType !== undefined ||
         patch.roofColour !== undefined ||
@@ -862,7 +910,7 @@ export function HomeLabPascalStudio() {
         });
       }
     },
-    [pushSceneToPascal],
+    [pushSceneToPascal, markUserDesignEdit],
   );
 
   const handleSceneStylePatch = useCallback(
@@ -872,8 +920,9 @@ export function HomeLabPascalStudio() {
         pushSceneToPascal(next, lotRef.current, estateRef.current, projectNameRef.current);
         return next;
       });
+      markUserDesignEdit();
     },
-    [pushSceneToPascal],
+    [pushSceneToPascal, markUserDesignEdit],
   );
 
   // 1-Click Dual-Gate AI Auto-Fix
@@ -891,12 +940,13 @@ export function HomeLabPascalStudio() {
     };
     setScene(patchedScene);
     setDesign(fixed);
+    markUserDesignEdit();
     pushSceneToPascal(patchedScene, lot, estate, projectName);
     setStatusBanner({
       tone: 'ok',
       text: 'Applied Dual-Gate Auto-Fix across Estate DAP & NCC 2022 Part H8. Pascal 3D model updated.',
     });
-  }, [lot, estate, design, scene.typology, projectName, pushSceneToPascal]);
+  }, [lot, estate, design, scene.typology, projectName, pushSceneToPascal, markUserDesignEdit]);
 
   // Apply 1 of the 3 Generative Lot Solver schemes
   const handleApplySolverOption = useCallback(
@@ -905,6 +955,7 @@ export function HomeLabPascalStudio() {
       const synced = syncSceneToComplianceModel(base, lot, opt.scene);
       setScene(opt.scene);
       setDesign(synced);
+      markUserDesignEdit();
       pushSceneToPascal(opt.scene, lot, estate, projectName);
       setSolverOpen(false);
       navigateTab('studio');
@@ -913,7 +964,7 @@ export function HomeLabPascalStudio() {
         text: `Loaded Option ${opt.optionLetter} (${opt.title}) into Pascal 2D/3D Studio — Dual-Gate 100% PASS.`,
       });
     },
-    [estate, lot, projectName, pushSceneToPascal, navigateTab],
+    [estate, lot, projectName, pushSceneToPascal, navigateTab, markUserDesignEdit],
   );
 
   // AI Studio Partner prompt handler
@@ -1040,6 +1091,7 @@ export function HomeLabPascalStudio() {
             extracted,
           ),
         );
+        markUserDesignEdit();
         pushSceneToPascal(extracted, nextLot, nextEstate, projectName, pg);
         setStatusBanner({
           tone: 'ok',
@@ -1057,10 +1109,12 @@ export function HomeLabPascalStudio() {
           };
           setScene(nextScene);
           setDesign((prev) => syncSceneToComplianceModel(prev, nextLot, nextScene));
+          markUserDesignEdit();
           pushSceneToPascal(nextScene, nextLot, nextEstate, projectName);
         }
       } else if (result.suggestedDesignPatch) {
         setDesign((prev) => ({ ...prev, ...result.suggestedDesignPatch }));
+        markUserDesignEdit();
       }
 
       setStatusBanner({
@@ -1068,7 +1122,7 @@ export function HomeLabPascalStudio() {
         text: result.plainEnglishSummary,
       });
     },
-    [lot, estate, scene, projectName, pushSceneToPascal, emitActivity],
+    [lot, estate, scene, projectName, pushSceneToPascal, emitActivity, markUserDesignEdit],
   );
 
   const handleConvertDxfToWalls = useCallback(() => {
@@ -1078,13 +1132,14 @@ export function HomeLabPascalStudio() {
     const nextScene: ArchitecturalScene = { ...scene, walls: dxfWalls };
     setScene(nextScene);
     setDesign((prev) => syncSceneToComplianceModel(prev, lot, nextScene));
+    markUserDesignEdit();
     pushSceneToPascal(nextScene, lot, estate, projectName);
     navigateTab('studio');
     setStatusBanner({
       tone: 'ok',
       text: `Converted ${dxfWalls.length} imported DXF wall segments into live Pascal 3D walls.`,
     });
-  }, [importedAsset, scene, lot, estate, projectName, pushSceneToPascal, navigateTab]);
+  }, [importedAsset, scene, lot, estate, projectName, pushSceneToPascal, navigateTab, markUserDesignEdit]);
 
   const handleSyncMapLabSample = useCallback(() => {
     const sampleLot: LotGeometry = {
@@ -1099,13 +1154,14 @@ export function HomeLabPascalStudio() {
     const nextScene = buildArchitecturalPreset(scene.typology, sampleLot, estate);
     setScene(nextScene);
     setDesign((prev) => syncSceneToComplianceModel(prev, sampleLot, nextScene));
+    markUserDesignEdit();
     pushSceneToPascal(nextScene, sampleLot, estate, projectName);
     navigateTab('studio');
     setStatusBanner({
       tone: 'ok',
       text: 'Synced sample 16 m × 32 m corner lot (BAL-12.5) from CutSheet.lab cadastre context.',
     });
-  }, [lot, scene.typology, estate, projectName, pushSceneToPascal, navigateTab]);
+  }, [lot, scene.typology, estate, projectName, pushSceneToPascal, navigateTab, markUserDesignEdit]);
 
   // Idempotent Private Project Save (works seamlessly in Local Studio guest mode and signed-in accounts)
   const handleSaveProject = useCallback(async () => {
@@ -1239,6 +1295,7 @@ export function HomeLabPascalStudio() {
       const restoredScene =
         proj.scene ?? buildArchitecturalPreset('pavilion-4bed', proj.lot, proj.estate);
       setScene(restoredScene);
+      markUserDesignEdit();
       pushSceneToPascal(
         restoredScene,
         proj.lot,
@@ -1260,7 +1317,7 @@ export function HomeLabPascalStudio() {
       navigateTab('studio');
       setStatusBanner({ tone: 'ok', text: `Opened "${proj.name}" in Pascal 2D/3D Studio.` });
     },
-    [session.userId, pushSceneToPascal, navigateTab],
+    [session.userId, pushSceneToPascal, navigateTab, markUserDesignEdit],
   );
 
   const handleDeleteSavedProject = useCallback(
@@ -1593,7 +1650,7 @@ export function HomeLabPascalStudio() {
     [],
   );
 
-  const mgaZone = getMga2020FromLng(estate.lng);
+  const mgaZone = getMga2020FromLng(estate.lng) ?? { mgaZone: 55, mgaEpsg: 'EPSG:7855' };
   const failCount = report.gate1FailCount + report.gate2FailCount;
   const isDark = studioTheme === 'graphite';
 

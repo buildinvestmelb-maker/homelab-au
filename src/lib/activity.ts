@@ -1,5 +1,6 @@
+import { createAppActivityMessage } from '@development-awareness/lab-contract';
 import { getVerifiedHostOrigin, isAllowedHostOrigin } from '../bridge/originGuard';
-import type { ChildToHostMessage } from '../bridge/types';
+import type { HomeLabOutboundMessage } from '../bridge/types';
 
 export const ACTIVITY_ENDPOINT = 'https://development-awareness-website.vercel.app/api/activity';
 const TAB_SESSION_STORAGE_KEY = 'da_home_tab_session_id_v1';
@@ -22,7 +23,7 @@ export interface ActivityEventPayload {
 
 export interface EmitActivityOptions {
   hostOrigin?: string;
-  postToParent?: (message: ChildToHostMessage) => void;
+  postToParent?: (message: HomeLabOutboundMessage) => void;
 }
 
 let cachedTabSessionId: string | null = null;
@@ -159,11 +160,12 @@ export function emitActivity(
   const embedded = Boolean(window.parent && window.parent !== window);
 
   if (embedded) {
-    const bridgeMsg: ChildToHostMessage = {
-      type: 'APP_ACTIVITY',
+    const bridgeMsg: HomeLabOutboundMessage = createAppActivityMessage({
+      event: cleanEvent.slice(0, 48),
       appId: APP_ID,
-      ...payload,
-    };
+      ...(cleanTarget ? { target: cleanTarget } : {}),
+      ...(cleanMeta ? { meta: cleanMeta } : {}),
+    });
     if (options?.postToParent) {
       options.postToParent(bridgeMsg);
       return payload;
