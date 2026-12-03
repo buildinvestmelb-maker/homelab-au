@@ -32,7 +32,7 @@ function drawA3FrameAndTitleBlock(
 ): void {
   const W = 420;
   const H = 297;
-  const mga = getMga2020FromLng(lot.lng);
+  const mga = getMga2020FromLng(lot.lng) ?? { mgaZone: 55, mgaEpsg: 'EPSG:7855' };
 
   // Outer A3 Architectural Border
   doc.setDrawColor(9, 9, 11);

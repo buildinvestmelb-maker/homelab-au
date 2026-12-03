@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import {
-  getMga2020FromLng,
-  type ChildToHostMessage,
-  type CompanionAppId,
-  type HostToChildMessage,
-  type OSTheme,
-  type SiteProject,
-} from './types';
+  createAppFocusMessage,
+  createAppReadyMessage,
+  createNotifyMessage,
+  createOpenAppMessage,
+  createRequestAuthMessage,
+} from '@development-awareness/lab-contract';
 import {
   exchangeOsAuthHandoff,
   type HomeLabUserSession,
@@ -15,6 +14,8 @@ import {
   emitActivity as emitZeroPiiActivity,
   type ActivityMetaInput,
 } from '../lib/activity';
+import type { ArchitecturalScene } from '../types/architecture';
+import type { ComplianceReport, HomeDesignModel, LotGeometry } from '../types/homeDesign';
 import {
   APP_FOCUS_THROTTLE_MS,
   createWindowRateLimiter,
@@ -24,63 +25,91 @@ import {
   setVerifiedHostOrigin,
   validateInboundHostMessage,
 } from './originGuard';
-import type { ComplianceReport, HomeDesignModel, LotGeometry } from '../types/homeDesign';
+import {
+  APP_ID,
+  APP_VERSION,
+  buildHomeDesignPatchMessage,
+  formatPatchRejectedNotice,
+  parseInboundHostMessage,
+} from './protocol';
+import type {
+  CompanionAppId,
+  HomeLabOutboundMessage,
+  OSTheme,
+  OsPatchRejectedMessageV2,
+  ProjectV2,
+} from './types';
 
-const APP_ID = 'homelab-au' as const;
+export { emitZeroPiiActivity as emitActivity, formatPatchRejectedNotice };
 
-export { emitZeroPiiActivity as emitActivity };
-
-export function isHostToChildMessage(data: unknown): data is HostToChildMessage {
-  if (!data || typeof data !== 'object') return false;
-  const msg = data as Record<string, unknown>;
-  if (msg.type === 'OS_THEME_SYNC') {
-    return msg.theme === 'dark' || msg.theme === 'light';
-  }
-  if (msg.type === 'OS_AUTH_HANDOFF') {
-    if (typeof msg.handoffCode !== 'string') return false;
-    const code = msg.handoffCode.trim();
-    return code.length >= 32 && code.length <= 128 && !/\s/.test(code);
-  }
-  return (
-    msg.type === 'OS_INIT' ||
-    msg.type === 'OS_PROJECT_SYNC' ||
-    msg.type === 'OS_RENDER_STATE' ||
-    msg.type === 'OS_PAYLOAD'
-  );
+export function isHostToChildMessage(data: unknown): boolean {
+  return parseInboundHostMessage(data, 'validation', { error: () => {}, warn: () => {} }).ok;
 }
 
 export interface UseHomeLabBridgeParams {
-  projectName: string;
   lot: LotGeometry;
   design: HomeDesignModel;
   report: ComplianceReport;
-  onInboundProject: (project: SiteProject) => void;
+  scene?: Pick<ArchitecturalScene, 'dwellingCount' | 'typology'>;
+  userDesignEditSeq?: number;
+  onInboundProject: (project: ProjectV2) => void;
   onRenderStateChange: (active: boolean) => void;
   onBridgeModeChange: (embedded: boolean) => void;
   onThemeChange?: (theme: OSTheme) => void;
   onAuthSession?: (session: HomeLabUserSession) => void;
+  onAuthSignOut?: () => void;
+  onPatchRejected?: (rejection: OsPatchRejectedMessageV2) => void;
+}
+
+interface PendingDesignPatchSnapshot {
+  projectId: string;
+  design: HomeDesignModel;
+  report: ComplianceReport;
+  scene?: Pick<ArchitecturalScene, 'dwellingCount' | 'typology'>;
 }
 
 export function useOSBridge({
-  projectName,
   lot,
   design,
   report,
+  scene,
+  userDesignEditSeq = 0,
   onInboundProject,
   onRenderStateChange,
   onBridgeModeChange,
   onThemeChange,
   onAuthSession,
+  onAuthSignOut,
+  onPatchRejected,
 }: UseHomeLabBridgeParams) {
   const hostOriginRef = useRef<string | null>(null);
   const readySentRef = useRef<boolean>(false);
   const lastFocusSentAtRef = useRef<number>(0);
-  const lastPatchHashRef = useRef<string>('');
   const handledHandoffCodesRef = useRef<Set<string>>(new Set());
+
+  // Authoritative project tracking: never optimistically advance revision on send.
+  const osProjectIdRef = useRef<string | null>(null);
+  const osRevisionRef = useRef<number | null>(null);
+  const lastSentEditSeqRef = useRef<number>(0);
+  const pendingPatchRef = useRef<PendingDesignPatchSnapshot | null>(null);
+  const staleRetryCountRef = useRef<number>(0);
+
+  const onInboundProjectRef = useRef(onInboundProject);
+  onInboundProjectRef.current = onInboundProject;
+  const onRenderStateChangeRef = useRef(onRenderStateChange);
+  onRenderStateChangeRef.current = onRenderStateChange;
+  const onBridgeModeChangeRef = useRef(onBridgeModeChange);
+  onBridgeModeChangeRef.current = onBridgeModeChange;
+  const onThemeChangeRef = useRef(onThemeChange);
+  onThemeChangeRef.current = onThemeChange;
   const onAuthSessionRef = useRef(onAuthSession);
   onAuthSessionRef.current = onAuthSession;
+  const onAuthSignOutRef = useRef(onAuthSignOut);
+  onAuthSignOutRef.current = onAuthSignOut;
+  const onPatchRejectedRef = useRef(onPatchRejected);
+  onPatchRejectedRef.current = onPatchRejected;
 
-  const postToParent = useCallback((message: ChildToHostMessage): boolean => {
+  const postToParent = useCallback((message: HomeLabOutboundMessage): boolean => {
     if (typeof window === 'undefined' || !window.parent || window.parent === window) {
       return false;
     }
@@ -98,7 +127,7 @@ export function useOSBridge({
 
   useEffect(() => {
     const embedded = typeof window !== 'undefined' && window.parent !== window;
-    onBridgeModeChange(embedded);
+    onBridgeModeChangeRef.current(embedded);
     if (!embedded) return;
 
     const initialOrigin = resolveInitialHostOrigin();
@@ -116,7 +145,7 @@ export function useOSBridge({
       const now = Date.now();
       if (now - lastFocusSentAtRef.current < APP_FOCUS_THROTTLE_MS) return;
       lastFocusSentAtRef.current = now;
-      postToParent({ type: 'APP_FOCUS', appId: APP_ID });
+      postToParent(createAppFocusMessage({ appId: APP_ID }));
     };
 
     const onMessage = (event: MessageEvent) => {
@@ -127,30 +156,40 @@ export function useOSBridge({
         }
         return;
       }
-      if (!isHostToChildMessage(verdict.data)) {
-        logBridgeDrop('invalid_message_type', { origin: verdict.origin });
+
+      const parsed = parseInboundHostMessage(verdict.data, verdict.origin);
+      if (!parsed.ok) {
+        if (parsed.reason !== 'unsupported_protocol_version') {
+          logBridgeDrop(parsed.reason, { origin: verdict.origin });
+        }
         return;
       }
 
       hostOriginRef.current = verdict.origin;
       setVerifiedHostOrigin(verdict.origin);
 
-      const msg = verdict.data;
+      const msg = parsed.message;
       if (msg.type === 'OS_INIT') {
         if (!readySentRef.current) {
-          readySentRef.current = postToParent({ type: 'APP_READY', appId: APP_ID, version: '1.0.0' });
+          readySentRef.current = postToParent(
+            createAppReadyMessage({ appId: APP_ID, appVersion: APP_VERSION }),
+          );
         }
-        if (msg.theme === 'dark' || msg.theme === 'light') {
-          onThemeChange?.(msg.theme);
+        if (msg.theme) {
+          onThemeChangeRef.current?.(msg.theme);
         }
         if (typeof msg.active === 'boolean') {
-          onRenderStateChange(msg.active);
+          onRenderStateChangeRef.current(msg.active);
         }
-        if (msg.project) onInboundProject(msg.project);
+        if (msg.project) {
+          osProjectIdRef.current = msg.project.identity.id;
+          osRevisionRef.current = msg.project.identity.revision;
+          pendingPatchRef.current = null;
+          staleRetryCountRef.current = 0;
+          onInboundProjectRef.current(msg.project);
+        }
       } else if (msg.type === 'OS_THEME_SYNC') {
-        if (msg.theme === 'dark' || msg.theme === 'light') {
-          onThemeChange?.(msg.theme);
-        }
+        onThemeChangeRef.current?.(msg.theme);
       } else if (msg.type === 'OS_AUTH_HANDOFF') {
         const code = msg.handoffCode.trim();
         if (handledHandoffCodesRef.current.has(code)) {
@@ -165,108 +204,135 @@ export function useOSBridge({
             onAuthSessionRef.current?.(nextSession);
           }
         });
+      } else if (msg.type === 'OS_AUTH_SIGN_OUT') {
+        onAuthSignOutRef.current?.();
       } else if (msg.type === 'OS_PROJECT_SYNC') {
-        if (msg.sourceAppId !== APP_ID && msg.project) {
-          onInboundProject(msg.project);
+        if (msg.sourceAppId === APP_ID) {
+          // Commit ack from desktop for our own patch: update known revision only.
+          // No rehydration of local inputs, no notice, and no outbound patch.
+          const ackRev = msg.revision ?? msg.project?.identity.revision ?? null;
+          if (ackRev !== null) {
+            osRevisionRef.current = ackRev;
+          }
+          if (msg.project) {
+            osProjectIdRef.current = msg.project.identity.id;
+          }
+          pendingPatchRef.current = null;
+          staleRetryCountRef.current = 0;
+          return;
+        }
+        if (msg.project) {
+          osProjectIdRef.current = msg.project.identity.id;
+          osRevisionRef.current = msg.revision ?? msg.project.identity.revision;
+          onInboundProjectRef.current(msg.project);
+        } else if (msg.revision !== null) {
+          osRevisionRef.current = msg.revision;
         }
       } else if (msg.type === 'OS_RENDER_STATE') {
-        onRenderStateChange(msg.active);
+        onRenderStateChangeRef.current(msg.active);
+      } else if (msg.type === 'OS_PATCH_REJECTED') {
+        const rej = msg.message;
+        osRevisionRef.current = rej.revision;
+        const pending = pendingPatchRef.current;
+
+        if (rej.reason === 'stale_revision' && pending && staleRetryCountRef.current < 1) {
+          staleRetryCountRef.current = 1;
+          const retryMsg = buildHomeDesignPatchMessage({
+            projectId: pending.projectId,
+            design: pending.design,
+            report: pending.report,
+            scene: pending.scene,
+            baseRevision: rej.revision,
+          });
+          if (retryMsg && postToParent(retryMsg)) {
+            return;
+          }
+        }
+
+        pendingPatchRef.current = null;
+        staleRetryCountRef.current = 0;
+        onPatchRejectedRef.current?.(rej);
       }
     };
 
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('message', onMessage);
     if (hostOriginRef.current) {
-      readySentRef.current = postToParent({ type: 'APP_READY', appId: APP_ID, version: '1.0.0' });
+      readySentRef.current = postToParent(
+        createAppReadyMessage({ appId: APP_ID, appVersion: APP_VERSION }),
+      );
     }
 
     return () => {
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('message', onMessage);
     };
-  }, [onBridgeModeChange, onInboundProject, onRenderStateChange, onThemeChange, postToParent]);
+  }, [postToParent]);
 
-  // Debounced outbound PROJECT_PATCH syncing live home massing & build cost to devaware-os
+  // Debounced outbound Schema v2 design-only PROJECT_PATCH.
+  // Strictly gated on explicit user edits (userDesignEditSeq > 0) — NEVER fires on mount,
+  // draft hydration, OS_INIT, or OS_PROJECT_SYNC.
   useEffect(() => {
-    const mga = getMga2020FromLng(lot.lng);
-    const patch = {
-      name: projectName,
-      location: {
-        address: lot.address,
-        lga: lot.lga,
-        state: lot.state,
-        lat: lot.lat,
-        lng: lot.lng,
-        mgaZone: mga.mgaZone,
-        mgaEpsg: mga.mgaEpsg,
-      },
-      geometry: {
-        parcelId: lot.parcelId,
-        grossAreaSqm: report.lotAreaSqm,
-        boundaryGeoJson: lot.boundaryGeoJson,
-      },
-      massing: {
-        dwellingYield: 1,
-        grossFloorAreaSqm: report.totalGfaSqm,
-        netSaleableAreaSqm: Number((report.totalGfaSqm * 0.88).toFixed(1)),
-        siteCoveragePct: report.siteCoveragePct,
-        maxHeightM: report.estimatedHeightM,
-        storeys: design.storeys,
-      },
-      environment: {
-        bushfireAttackLevel: lot.balRating,
-      },
-      feasibility: {
-        totalDevelopmentCostAud: report.estimatedBuildCostAud,
-        constructionCostPerSqmAud: Math.round(
-          report.estimatedBuildCostAud / Math.max(1, report.totalGfaSqm),
-        ),
-      },
-    };
-
-    const hash = JSON.stringify(patch);
-    if (hash === lastPatchHashRef.current) return;
+    if (userDesignEditSeq <= 0 || userDesignEditSeq === lastSentEditSeqRef.current) {
+      return;
+    }
 
     const timer = window.setTimeout(() => {
-      lastPatchHashRef.current = hash;
-      postToParent({ type: 'PROJECT_PATCH', patch, sourceAppId: APP_ID });
+      const projectId = osProjectIdRef.current;
+      if (!projectId) return;
+
+      const patchMsg = buildHomeDesignPatchMessage({
+        projectId,
+        design,
+        report,
+        scene,
+        ...(osRevisionRef.current !== null ? { baseRevision: osRevisionRef.current } : {}),
+      });
+      if (!patchMsg) return;
+
+      lastSentEditSeqRef.current = userDesignEditSeq;
+      pendingPatchRef.current = { projectId, design, report, scene };
+      staleRetryCountRef.current = 0;
+      postToParent(patchMsg);
     }, 280);
 
     return () => window.clearTimeout(timer);
-  }, [design.storeys, lot, postToParent, projectName, report]);
+  }, [design, postToParent, report, scene, userDesignEditSeq]);
 
   const openCompanionApp = useCallback(
     (targetAppId: CompanionAppId) => {
-      postToParent({
-        type: 'OPEN_APP',
-        targetAppId,
-        appId: targetAppId,
-        sourceAppId: APP_ID,
-        payload: {
-          fromApp: APP_ID,
-          state: lot.state,
-          gfaSqm: report.totalGfaSqm,
-          estimatedBuildCostAud: report.estimatedBuildCostAud,
-        },
-      });
-      postToParent({
-        type: 'NOTIFY',
-        level: 'info',
-        title: `Handoff to ${targetAppId}`,
-        message: `Synced ${report.totalGfaSqm} m² (${report.australianSquares} sq) design envelope.`,
-      });
+      postToParent(
+        createOpenAppMessage({
+          targetAppId,
+          sourceAppId: APP_ID,
+          context: {
+            fromApp: APP_ID,
+            state: lot.state,
+            gfaSqm: Number(report.totalGfaSqm.toFixed(1)),
+            storeys: design.storeys,
+          },
+        }),
+      );
+      postToParent(
+        createNotifyMessage({
+          level: 'info',
+          title: `Handoff to ${targetAppId}`,
+          message: `Opened ${targetAppId} with ${report.totalGfaSqm} m² (${report.australianSquares} sq) design envelope.`,
+        }),
+      );
     },
-    [lot.state, postToParent, report.australianSquares, report.estimatedBuildCostAud, report.totalGfaSqm],
+    [design.storeys, lot.state, postToParent, report.australianSquares, report.totalGfaSqm],
   );
 
   const requestAuth = useCallback(
     (reason?: string) => {
-      postToParent({
-        type: 'REQUEST_AUTH',
-        appId: APP_ID,
-        sourceAppId: APP_ID,
-        ...(reason ? { reason } : {}),
-      });
+      const cleaned = typeof reason === 'string' ? reason.trim().slice(0, 120) : '';
+      postToParent(
+        createRequestAuthMessage({
+          appId: APP_ID,
+          ...(cleaned ? { reason: cleaned } : {}),
+        }),
+      );
     },
     [postToParent],
   );

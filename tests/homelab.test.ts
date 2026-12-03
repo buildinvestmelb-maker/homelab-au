@@ -232,8 +232,8 @@ describe('HomeLab. DA — Universal 8-State & Dual-Gate Compliance Engine', () =
       expect(code.codeName.length).toBeGreaterThan(5);
       expect(code.minFrontSetbackM).toBeGreaterThan(0);
     }
-    expect(getMga2020FromLng(144.96).mgaEpsg).toBe('EPSG:7855');
-    expect(getMga2020FromLng(115.86).mgaEpsg).toBe('EPSG:7850');
+    expect(getMga2020FromLng(144.96)?.mgaEpsg).toBe('EPSG:7855');
+    expect(getMga2020FromLng(115.86)?.mgaEpsg).toBe('EPSG:7850');
   });
 
   it('detects both Gate 1 (Estate DAP) and Gate 2 (NCC 2022 Part H8) violations and resolves them deterministically', () => {
@@ -517,7 +517,6 @@ describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handof
 
     function BridgeHarness() {
       const { openCompanionApp } = useOSBridge({
-        projectName: 'Lab Computer Test Residence',
         lot,
         design,
         report,
@@ -565,21 +564,21 @@ describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handof
           new MessageEvent('message', {
             origin: DESKTOP,
             source: mockParent,
-            data: { type: 'OS_THEME_SYNC', theme: 'dark' },
+            data: { protocolVersion: '2.0', type: 'OS_THEME_SYNC', theme: 'dark' },
           }),
         );
         window.dispatchEvent(
           new MessageEvent('message', {
             origin: 'https://developmentawareness.com',
             source: mockParent,
-            data: { type: 'OS_THEME_SYNC', theme: 'light' },
+            data: { protocolVersion: '2.0', type: 'OS_THEME_SYNC', theme: 'light' },
           }),
         );
         window.dispatchEvent(
           new MessageEvent('message', {
             origin: DESKTOP,
             source: mockParent,
-            data: { type: 'OS_THEME_SYNC', theme: 'invalid' },
+            data: { protocolVersion: '2.0', type: 'OS_THEME_SYNC', theme: 'invalid' },
           }),
         );
       });
@@ -589,10 +588,9 @@ describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handof
       const targets: CompanionAppId[] = [
         'feasolab-au',
         'property-ai-academy',
-        'feaso-os',
         'cutsheet-au',
-        'enviro-sim-au',
-        'formgen-au',
+        'signcraft',
+        'site-hub',
       ];
       await act(async () => {
         for (const target of targets) {
@@ -600,15 +598,15 @@ describe('HomeLab. DA — @devaware/os-bridge Live Theme Sync & Companion Handof
         }
       });
 
-      const openedIds = posted
+      const openedMsgs = posted
         .map((p) => p.msg)
         .filter(
-          (m): m is { type: 'OPEN_APP'; targetAppId: string } =>
+          (m): m is { protocolVersion: string; type: 'OPEN_APP'; targetAppId: string } =>
             Boolean(m && typeof m === 'object' && (m as Record<string, unknown>).type === 'OPEN_APP'),
-        )
-        .map((m) => m.targetAppId);
+        );
 
-      expect(openedIds).toEqual(targets);
+      expect(openedMsgs.map((m) => m.targetAppId)).toEqual(targets);
+      expect(openedMsgs.every((m) => m.protocolVersion === '2.0')).toBe(true);
       expect(posted.every((p) => p.targetOrigin !== '*')).toBe(true);
     } finally {
       await act(async () => {

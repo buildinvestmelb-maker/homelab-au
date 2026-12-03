@@ -3,5 +3,5 @@
     "correctness": "error",
     "suspicious": "warn"
   },
-  "ignorePatterns": [".next", "dist", "node_modules", "next-env.d.ts"]
+  "ignorePatterns": [".next", "dist", "node_modules", "next-env.d.ts", "vendor"]
 }

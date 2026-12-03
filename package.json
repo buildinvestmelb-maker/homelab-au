@@ -6,13 +6,15 @@
   "description": "HomeLab. DA V5 — Commercial Australian residential & townhome CAD/BIM studio powered by @pascal-app/editor (WebGPU/WebGL 2D+3D) on Next.js 16, with active trading land estate DAP guidelines, NCC 2022 Vol 2 + 8-state Dual-Gate compliance, ResCode B17 3D envelopes, 3-Option Lot Solver, OpenBIM IFC import, and 4-sheet Landscape A3 Council PDF exports.",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "verify:contract": "node vendor/lab-contract/scripts/verify-manifest.mjs --check",
+    "build": "npm run verify:contract && next build",
     "start": "next start",
     "typecheck": "node scripts/typecheck.mjs",
     "lint": "oxlint",
     "test": "vitest run"
   },
   "dependencies": {
+    "@development-awareness/lab-contract": "file:./vendor/lab-contract",
     "@pascal-app/core": "^1.1.6",
     "@pascal-app/editor": "^1.1.6",
     "@pascal-app/ifc-converter": "^1.1.6",
