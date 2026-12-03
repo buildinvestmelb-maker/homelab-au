@@ -6,8 +6,13 @@ const MAX_QUOTA_CAS_RETRIES = 3;
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
 } as const;
 
+export const AI_OFF_ERROR =
+  'AI is off. CAD, Dual-Gate compliance checks, and exports remain available.';
+export const AI_AUTH_UNCONFIGURED_ERROR =
+  'AI is off until Lab Account sign-in is configured. CAD, Dual-Gate compliance checks, and exports remain available.';
 export const AI_AUTH_REQUIRED_ERROR =
   'Sign in with your free Lab Account to use AI Studio Copilot and renders.';
 export const AI_QUOTA_EXCEEDED_ERROR =
@@ -31,8 +36,11 @@ interface DailyUsageRow {
   updated_at?: string;
 }
 
+export type AiAvailabilityResult =
+  | { enabled: true }
+  | { enabled: false; response: NextResponse };
+
 export type AiAuthVerificationResult =
-  | { allowed: true; mode: 'unconfigured' }
   | { allowed: true; mode: 'authenticated'; userId: string; email?: string }
   | { allowed: false; response: NextResponse };
 
@@ -41,9 +49,39 @@ export type AiQuotaCheckResult =
   | { allowed: false; response: NextResponse };
 
 export type AiGuardResult =
-  | { allowed: true; mode: 'unconfigured' }
   | { allowed: true; mode: 'authenticated'; userId: string; email?: string; used: number; limit: number }
   | { allowed: false; response: NextResponse };
+
+export interface AiGuardOptions {
+  hasProviderKey?: boolean;
+}
+
+export function hasAnyAiProviderKey(): boolean {
+  return Boolean(
+    process.env.OPENAI_API_KEY?.trim() ||
+      process.env.ANTHROPIC_API_KEY?.trim() ||
+      process.env.GEMINI_API_KEY?.trim(),
+  );
+}
+
+export function hasGeminiProviderKey(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY?.trim());
+}
+
+export function getAiDailyLimit(): number {
+  const rawLimit = process.env.AI_DAILY_LIMIT;
+  if (rawLimit === undefined || rawLimit.trim() === '') {
+    return DEFAULT_AI_DAILY_LIMIT;
+  }
+  const parsedLimit = Number(rawLimit.trim());
+  if (!Number.isFinite(parsedLimit)) {
+    return DEFAULT_AI_DAILY_LIMIT;
+  }
+  if (parsedLimit <= 0) {
+    return 0;
+  }
+  return Math.floor(parsedLimit);
+}
 
 function getGuardConfig(): SupabaseGuardConfig | null {
   const supabaseUrl = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '')
@@ -61,20 +99,34 @@ function getGuardConfig(): SupabaseGuardConfig | null {
     serviceRoleKey
   ).trim();
 
-  const rawLimit = process.env.AI_DAILY_LIMIT;
-  const parsedLimit =
-    rawLimit !== undefined && rawLimit.trim() !== '' ? Number(rawLimit) : DEFAULT_AI_DAILY_LIMIT;
-  const dailyLimit =
-    Number.isFinite(parsedLimit) && parsedLimit >= 0
-      ? Math.floor(parsedLimit)
-      : DEFAULT_AI_DAILY_LIMIT;
-
   return {
     supabaseUrl,
     supabaseAnonKey,
     serviceRoleKey,
-    dailyLimit,
+    dailyLimit: getAiDailyLimit(),
   };
+}
+
+function aiOffResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      status: 'ai_off',
+      aiOff: true,
+      error: AI_OFF_ERROR,
+    },
+    { status: 503, headers: NO_STORE_HEADERS },
+  );
+}
+
+function authUnconfiguredResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      status: 'auth_unconfigured',
+      authUnconfigured: true,
+      error: AI_AUTH_UNCONFIGURED_ERROR,
+    },
+    { status: 503, headers: NO_STORE_HEADERS },
+  );
 }
 
 function unauthorizedResponse(): NextResponse {
@@ -114,13 +166,37 @@ function extractBearerToken(request: Request): string | null {
 }
 
 /**
- * Verifies the caller's Supabase Bearer JWT via `/auth/v1/user` when Supabase server
- * credentials are configured. Proceeds gracefully in unconfigured local dev/test mode.
+ * Fail-closed pre-flight check for Home.lab AI routes:
+ * 1. Checks provider key first — without one, returns `ai_off` without reading or writing `da_ai_usage_daily`.
+ * 2. Treats `AI_DAILY_LIMIT=0` as `ai_off` without touching Supabase.
+ * 3. Refuses when Supabase sign-in env vars are not configured instead of running unchecked.
+ */
+export function checkAiEnabled(
+  hasProviderKey: boolean = hasAnyAiProviderKey(),
+): AiAvailabilityResult {
+  if (!hasProviderKey) {
+    return { enabled: false, response: aiOffResponse() };
+  }
+
+  if (getAiDailyLimit() <= 0) {
+    return { enabled: false, response: aiOffResponse() };
+  }
+
+  if (!getGuardConfig()) {
+    return { enabled: false, response: authUnconfiguredResponse() };
+  }
+
+  return { enabled: true };
+}
+
+/**
+ * Verifies the caller's Supabase Bearer JWT via `/auth/v1/user`.
+ * Fails closed when Supabase server credentials are not configured.
  */
 export async function verifyAiAuth(request: Request): Promise<AiAuthVerificationResult> {
   const config = getGuardConfig();
   if (!config) {
-    return { allowed: true, mode: 'unconfigured' };
+    return { allowed: false, response: authUnconfiguredResponse() };
   }
 
   const token = extractBearerToken(request);
@@ -163,19 +239,20 @@ export async function verifyAiAuth(request: Request): Promise<AiAuthVerification
 
 /**
  * Checks and increments the authenticated user's UTC daily AI usage counter in `da_ai_usage_daily`.
- * Enforces `AI_DAILY_LIMIT` (default 25/day per user per app) with optimistic concurrency retries.
+ * Enforces `AI_DAILY_LIMIT` (default 25/day per user per app; 0 = AI off) with optimistic concurrency retries.
+ * Fails closed when Supabase server credentials are not configured.
  */
 export async function consumeAiDailyQuota(
   userId: string,
   appId: string = DEFAULT_APP_ID,
 ): Promise<AiQuotaCheckResult> {
-  const config = getGuardConfig();
-  if (!config) {
-    return { allowed: true, used: 0, limit: DEFAULT_AI_DAILY_LIMIT };
+  if (getAiDailyLimit() <= 0) {
+    return { allowed: false, response: aiOffResponse() };
   }
 
-  if (config.dailyLimit <= 0) {
-    return { allowed: false, response: quotaExceededResponse() };
+  const config = getGuardConfig();
+  if (!config) {
+    return { allowed: false, response: authUnconfiguredResponse() };
   }
 
   const usageDate = new Date().toISOString().slice(0, 10);
@@ -309,17 +386,21 @@ export async function consumeAiDailyQuota(
 }
 
 /**
- * Combined server-side guard enforcing Lab Account authentication and per-user daily AI limits.
+ * Combined fail-closed server-side guard enforcing provider key availability,
+ * AI_DAILY_LIMIT > 0, Supabase sign-in configuration, Lab Account auth, and daily AI limits.
  */
 export async function enforceAiAuthAndQuota(
   request: Request,
   appId: string = DEFAULT_APP_ID,
+  options?: AiGuardOptions,
 ): Promise<AiGuardResult> {
+  const availability = checkAiEnabled(options?.hasProviderKey ?? hasAnyAiProviderKey());
+  if (!availability.enabled) {
+    return { allowed: false, response: availability.response };
+  }
+
   const auth = await verifyAiAuth(request);
   if (!auth.allowed) {
-    return auth;
-  }
-  if (auth.mode === 'unconfigured') {
     return auth;
   }
 

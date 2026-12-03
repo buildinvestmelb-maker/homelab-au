@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { consumeAiDailyQuota, verifyAiAuth } from '../../../lib/aiAuthGuard';
+import { checkAiEnabled, consumeAiDailyQuota, verifyAiAuth } from '../../../lib/aiAuthGuard';
 
 interface RenderRequestBody {
   imageDataUrl?: string;
@@ -9,12 +9,14 @@ interface RenderRequestBody {
 
 /**
  * Next.js Route Handler for optional Gemini ArchViz photoreal presentation plate enhancement.
- * Never exposes API keys or raw errors; falls back cleanly to browser high-resolution studio grading.
+ * Fails closed: checks GEMINI_API_KEY, AI_DAILY_LIMIT=0, and Supabase sign-in config before
+ * reading or writing public.da_ai_usage_daily.
  */
 export async function POST(request: Request): Promise<NextResponse> {
-  const auth = await verifyAiAuth(request);
-  if (!auth.allowed) {
-    return auth.response;
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const availability = checkAiEnabled(Boolean(geminiKey));
+  if (!availability.enabled) {
+    return availability.response;
   }
 
   let body: RenderRequestBody | undefined;
@@ -38,14 +40,16 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  if (auth.mode === 'authenticated') {
-    const quota = await consumeAiDailyQuota(auth.userId, 'homelab-au');
-    if (!quota.allowed) {
-      return quota.response;
-    }
+  const auth = await verifyAiAuth(request);
+  if (!auth.allowed) {
+    return auth.response;
   }
 
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const quota = await consumeAiDailyQuota(auth.userId, 'homelab-au');
+  if (!quota.allowed) {
+    return quota.response;
+  }
+
   if (geminiKey) {
     try {
       const base64Data = imageDataUrl.replace(/^data:image\/png;base64,/, '');

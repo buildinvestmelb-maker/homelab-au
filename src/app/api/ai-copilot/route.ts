@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { consumeAiDailyQuota, verifyAiAuth } from '../../../lib/aiAuthGuard';
+import { checkAiEnabled, consumeAiDailyQuota, verifyAiAuth } from '../../../lib/aiAuthGuard';
 
 interface CopilotContextPayload {
   prompt?: string;
@@ -24,12 +24,18 @@ interface CopilotContextPayload {
 /**
  * Next.js Route Handler for the Home.lab (Development Awareness. Lab) AI Design Studio Partner.
  * Secrets (OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY) remain strictly server-side.
- * Never returns stack traces or secret values to the browser.
+ * Fails closed: checks provider keys, AI_DAILY_LIMIT=0, and Supabase sign-in config before
+ * reading or writing public.da_ai_usage_daily.
  */
 export async function POST(request: Request): Promise<NextResponse> {
-  const auth = await verifyAiAuth(request);
-  if (!auth.allowed) {
-    return auth.response;
+  const openAiKey = process.env.OPENAI_API_KEY?.trim();
+  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const hasProviderKey = Boolean(openAiKey || anthropicKey || geminiKey);
+
+  const availability = checkAiEnabled(hasProviderKey);
+  if (!availability.enabled) {
+    return availability.response;
   }
 
   let body: CopilotContextPayload | undefined;
@@ -50,11 +56,14 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  if (auth.mode === 'authenticated') {
-    const quota = await consumeAiDailyQuota(auth.userId, 'homelab-au');
-    if (!quota.allowed) {
-      return quota.response;
-    }
+  const auth = await verifyAiAuth(request);
+  if (!auth.allowed) {
+    return auth.response;
+  }
+
+  const quota = await consumeAiDailyQuota(auth.userId, 'homelab-au');
+  if (!quota.allowed) {
+    return quota.response;
   }
 
   const ctx = body?.context ?? {};
@@ -67,10 +76,6 @@ export async function POST(request: Request): Promise<NextResponse> {
   ].join(' ');
 
   const userContent = `Active Lot & Estate Context:\n${JSON.stringify(ctx)}\n\nDesigner Prompt:\n${prompt}`;
-
-  const openAiKey = process.env.OPENAI_API_KEY?.trim();
-  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
 
   try {
     if (openAiKey) {

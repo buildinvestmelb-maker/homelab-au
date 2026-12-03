@@ -55,6 +55,7 @@ import {
   getEstatesForState,
 } from '../../data/tradingEstates';
 import { queryAiDesignCopilot } from '../../engines/ai/copilotClient';
+import { requestAiRenderEnhancement } from '../../engines/ai/renderClient';
 import {
   buildArchitecturalPreset,
   TYPOLOGY_PRESETS,
@@ -225,6 +226,8 @@ export function HomeLabPascalStudio() {
 
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [archVizBusy, setArchVizBusy] = useState(false);
   const [messages, setMessages] = useState<AiChatMessage[]>([
     {
       id: 'welcome-v5',
@@ -240,9 +243,11 @@ export function HomeLabPascalStudio() {
     dataUrl: string;
     provider: string;
     fileName: string;
+    notice?: string;
   } | null>(null);
 
   const savingRef = useRef(false);
+  const archVizBusyRef = useRef(false);
   const syncingToPascalRef = useRef(false);
   const workspaceHydratedRef = useRef(false);
   const resetOnEmptyRef = useRef(false);
@@ -921,6 +926,7 @@ export function HomeLabPascalStudio() {
       }
       if (aiBusy) return;
       setAiError(null);
+      setAiNotice(null);
       const userMsg: AiChatMessage = {
         id: `u-${Date.now()}`,
         role: 'user',
@@ -950,6 +956,14 @@ export function HomeLabPascalStudio() {
                 'You have reached today’s AI usage limit. CAD, Dual-Gate compliance checks and exports remain unlimited.',
             );
             return;
+          }
+          if (res.aiOff) {
+            setAiNotice(
+              res.notice ||
+                'AI is off. CAD, Dual-Gate compliance checks, and exports remain available.',
+            );
+          } else if (res.notice) {
+            setAiNotice(res.notice);
           }
           const assistantMsg: AiChatMessage = {
             id: `a-${Date.now()}`,
@@ -1320,6 +1334,7 @@ export function HomeLabPascalStudio() {
 
   // 1-Click ArchViz Presentation Plate directly from Pascal's live 3D Canvas
   const handleCaptureArchVizPlate = useCallback(async () => {
+    if (archVizBusyRef.current) return;
     const canvas =
       document.querySelector<HTMLCanvasElement>('[data-pascal-viewer-3d] canvas') ??
       document.querySelector<HTMLCanvasElement>('canvas');
@@ -1330,6 +1345,8 @@ export function HomeLabPascalStudio() {
       });
       return;
     }
+    archVizBusyRef.current = true;
+    setArchVizBusy(true);
     try {
       const srcUrl = canvas.toDataURL('image/png');
       const plate = document.createElement('canvas');
@@ -1385,65 +1402,56 @@ export function HomeLabPascalStudio() {
 
       let finalUrl = plate.toDataURL('image/png');
       let provider = 'Home.lab · Pascal 3D ArchViz Plate';
+      let plateNotice: string | undefined;
 
-      try {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (session.provider === 'supabase' && session.accessToken) {
-          headers.Authorization = `Bearer ${session.accessToken}`;
-        }
-        const res = await fetch('/api/ai-render', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            imageDataUrl: finalUrl,
-            style: studioTheme === 'graphite' ? 'golden-dusk' : 'pbr-daylight',
-            summary: `${projectName} on ${estate.estateName} (${lot.state})`,
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { provider?: string; imageDataUrl?: string };
-          if (data.imageDataUrl) {
-            finalUrl = data.imageDataUrl;
-            provider = 'Cloud Photoreal + Pascal 3D Plate';
-          }
-        } else if (res.status === 401) {
-          const data = (await res.json().catch(() => ({}))) as {
-            error?: string;
-            requiresAuth?: boolean;
-          };
-          if (data.requiresAuth) {
-            const msg =
-              data.error ||
-              'Sign in with your free Lab Account to use AI Studio Copilot and renders.';
-            setStatusBanner({ tone: 'info', text: msg });
-            promptForLabAuth(msg);
-          }
-        } else if (res.status === 429) {
-          const data = (await res.json().catch(() => ({}))) as {
-            error?: string;
-            quotaExceeded?: boolean;
-          };
-          setStatusBanner({
-            tone: 'info',
-            text:
-              data.error ||
-              'You have reached today’s AI usage limit. CAD, Dual-Gate compliance checks and exports remain unlimited.',
-          });
-        }
-      } catch {
-        // Stay with high-res browser graded plate
+      const renderRes = await requestAiRenderEnhancement({
+        imageDataUrl: finalUrl,
+        style: studioTheme === 'graphite' ? 'golden-dusk' : 'pbr-daylight',
+        summary: `${projectName} on ${estate.estateName} (${lot.state})`,
+        accessToken: session.provider === 'supabase' ? session.accessToken ?? null : null,
+      });
+
+      if (renderRes.imageDataUrl) {
+        finalUrl = renderRes.imageDataUrl;
+        provider = 'Cloud Photoreal + Pascal 3D Plate';
+      } else if (renderRes.requiresAuth) {
+        const msg =
+          renderRes.notice ||
+          'Sign in with your free Lab Account to use AI Studio Copilot and renders.';
+        plateNotice = msg;
+        setStatusBanner({ tone: 'info', text: msg });
+        promptForLabAuth(msg);
+      } else if (renderRes.aiOff) {
+        const msg =
+          renderRes.notice ||
+          'AI is off. CAD, Dual-Gate compliance checks, and exports remain available.';
+        plateNotice = msg;
+        setStatusBanner({ tone: 'info', text: msg });
+      } else if (renderRes.quotaExceeded) {
+        const msg =
+          renderRes.notice ||
+          'You have reached today’s AI usage limit. CAD, Dual-Gate compliance checks and exports remain unlimited.';
+        plateNotice = msg;
+        setStatusBanner({ tone: 'info', text: msg });
+      } else if (renderRes.notice) {
+        plateNotice = renderRes.notice;
+        setStatusBanner({ tone: 'info', text: renderRes.notice });
       }
 
       setPlatePreview({
         dataUrl: finalUrl,
         provider,
         fileName: `${projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-archviz-plate.png`,
+        ...(plateNotice ? { notice: plateNotice } : {}),
       });
     } catch {
       setStatusBanner({
         tone: 'err',
         text: 'Unable to capture the 3D viewport plate right now. Please retry.',
       });
+    } finally {
+      archVizBusyRef.current = false;
+      setArchVizBusy(false);
     }
   }, [
     projectName,
@@ -1471,6 +1479,8 @@ export function HomeLabPascalStudio() {
       messages,
       aiBusy,
       aiError,
+      aiNotice,
+      archVizBusy,
       showB17Prism,
       setShowB17Prism,
       onSelectPreset: handleSelectPreset,
@@ -1497,6 +1507,8 @@ export function HomeLabPascalStudio() {
       messages,
       aiBusy,
       aiError,
+      aiNotice,
+      archVizBusy,
       showB17Prism,
       handleSelectPreset,
       handleLotChange,
@@ -2033,6 +2045,19 @@ export function HomeLabPascalStudio() {
                   </button>
                 </div>
               </div>
+              {platePreview.notice && (
+                <div
+                  role="status"
+                  className="rounded-none border px-3 py-2 text-xs"
+                  style={{
+                    borderColor: 'var(--studio-warn)',
+                    backgroundColor: 'var(--studio-warn-bg)',
+                    color: 'var(--studio-ink)',
+                  }}
+                >
+                  {platePreview.notice}
+                </div>
+              )}
               <img
                 alt="High-resolution graded architectural presentation plate"
                 className="w-full h-auto rounded-none border border-[var(--studio-border)]"
