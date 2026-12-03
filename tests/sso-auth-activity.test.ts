@@ -430,17 +430,22 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
     expect(loadActiveSession()?.refreshToken).toBe('direct-refresh');
     signOutUser();
 
-    const posted: unknown[] = [];
+    const posted: Array<{ msg: unknown; targetOrigin: string }> = [];
     const mockParent = {
-      postMessage: (msg: unknown) => {
-        posted.push(msg);
+      postMessage: (msg: unknown, targetOrigin: string) => {
+        posted.push({ msg, targetOrigin });
       },
     } as unknown as Window;
 
     const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+    const originalReferrerDescriptor = Object.getOwnPropertyDescriptor(document, 'referrer');
     Object.defineProperty(window, 'parent', {
       configurable: true,
       value: mockParent,
+    });
+    Object.defineProperty(document, 'referrer', {
+      configurable: true,
+      value: 'https://www.developmentawareness.com/computer',
     });
 
     const handoffCode = 'c'.repeat(48);
@@ -497,15 +502,19 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
         root.render(React.createElement(Harness));
       });
 
-      // Dispatch duplicate OS_AUTH_HANDOFF messages; verify single exchange only
+      // Dispatch duplicate OS_AUTH_HANDOFF messages from exact desktop origin; verify single exchange only
       await act(async () => {
         window.dispatchEvent(
           new MessageEvent('message', {
+            origin: 'https://www.developmentawareness.com',
+            source: mockParent,
             data: { type: 'OS_AUTH_HANDOFF', handoffCode },
           }),
         );
         window.dispatchEvent(
           new MessageEvent('message', {
+            origin: 'https://www.developmentawareness.com',
+            source: mockParent,
             data: { type: 'OS_AUTH_HANDOFF', handoffCode },
           }),
         );
@@ -527,20 +536,25 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
         });
       });
 
-      const reqAuthMsg = posted.find(
-        (m) => m && typeof m === 'object' && (m as Record<string, unknown>).type === 'REQUEST_AUTH',
-      ) as Record<string, unknown> | undefined;
+      const reqAuthEntry = posted.find(
+        (p) => p.msg && typeof p.msg === 'object' && (p.msg as Record<string, unknown>).type === 'REQUEST_AUTH',
+      );
+      const reqAuthMsg = reqAuthEntry?.msg as Record<string, unknown> | undefined;
+      expect(reqAuthEntry?.targetOrigin).toBe('https://www.developmentawareness.com');
       expect(reqAuthMsg?.appId).toBe('homelab-au');
       expect(reqAuthMsg?.reason).toBe('AI copilot sign-in required');
 
-      const activityMsg = posted.find(
-        (m) => m && typeof m === 'object' && (m as Record<string, unknown>).type === 'APP_ACTIVITY',
-      ) as Record<string, unknown> | undefined;
+      const activityEntry = posted.find(
+        (p) => p.msg && typeof p.msg === 'object' && (p.msg as Record<string, unknown>).type === 'APP_ACTIVITY',
+      );
+      const activityMsg = activityEntry?.msg as Record<string, unknown> | undefined;
+      expect(activityEntry?.targetOrigin).toBe('https://www.developmentawareness.com');
       expect(activityMsg?.source).toBe('home');
       expect(activityMsg?.event).toBe('design_saved');
       expect(activityMsg?.target).toBe('cloud');
       expect(activityMsg?.meta).toEqual({ storage: 'cloud', state: 'VIC' });
       expect(typeof activityMsg?.sessionId).toBe('string');
+      expect(posted.every((p) => p.targetOrigin !== '*')).toBe(true);
     } finally {
       await act(async () => {
         root.unmount();
@@ -551,6 +565,189 @@ describe('Bridge SSO (OS_AUTH_HANDOFF, REQUEST_AUTH), setSession, copilotClient 
       if (originalParentDescriptor) {
         Object.defineProperty(window, 'parent', originalParentDescriptor);
       }
+      if (originalReferrerDescriptor) {
+        Object.defineProperty(document, 'referrer', originalReferrerDescriptor);
+      }
+    }
+  });
+
+  it('DA-11: sends nothing to untrusted parents, drops oversized/flooded messages with logging, and ignores extra origins in Vercel production', async () => {
+    const React = await import('react');
+    const { act } = React;
+    const { createRoot } = await import('react-dom/client');
+    const {
+      resetOriginGuardForTests,
+      setBridgeEnvOverrideForTests,
+      buildFrameAncestorsCsp,
+      isAllowedHostOrigin,
+      parseExtraOrigins,
+    } = await import('../src/bridge/originGuard');
+
+    resetOriginGuardForTests();
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const postMessage = vi.fn();
+    const mockParent = { postMessage } as unknown as Window;
+
+    const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+    const originalReferrerDescriptor = Object.getOwnPropertyDescriptor(document, 'referrer');
+    Object.defineProperty(window, 'parent', { configurable: true, value: mockParent });
+    Object.defineProperty(document, 'referrer', { configurable: true, value: 'https://evil.example/embed' });
+
+    const onInboundProject = vi.fn();
+    const onThemeChange = vi.fn();
+    const estate = ACTIVE_TRADING_ESTATES[0];
+    const lot = makeSampleLot();
+    const design = createInitialDesignForEstate(estate, lot);
+    const report = evaluateDualGateCompliance(lot, estate, design);
+
+    function Harness() {
+      useOSBridge({
+        projectName: 'Lockdown Test Residence',
+        lot,
+        design,
+        report,
+        onInboundProject,
+        onRenderStateChange: () => {},
+        onBridgeModeChange: () => {},
+        onThemeChange,
+      });
+      return null;
+    }
+
+    const originalActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(React.createElement(Harness));
+        vi.advanceTimersByTime(500);
+        emitActivity('design_saved', 'cloud');
+      });
+
+      // Untrusted parent receives nothing
+      expect(postMessage).not.toHaveBeenCalled();
+
+      // Untrusted origins (evil & vercel.app) dropped and logged
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: 'https://evil.example',
+            source: mockParent,
+            data: { type: 'OS_THEME_SYNC', theme: 'light' },
+          }),
+        );
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: 'https://development-awareness-website.vercel.app',
+            source: mockParent,
+            data: { type: 'OS_THEME_SYNC', theme: 'light' },
+          }),
+        );
+      });
+      expect(onThemeChange).not.toHaveBeenCalled();
+      expect(postMessage).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalled();
+
+      // Referrer-stripped fallback: valid OS_INIT from exact desktop completes handshake
+      warnSpy.mockClear();
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: 'https://www.developmentawareness.com',
+            source: mockParent,
+            data: { type: 'OS_INIT', theme: 'light', active: true },
+          }),
+        );
+      });
+      expect(onThemeChange).toHaveBeenCalledWith('light');
+      expect(postMessage).toHaveBeenCalledWith(
+        { type: 'APP_READY', appId: 'homelab-au', version: '1.0.0' },
+        'https://www.developmentawareness.com',
+      );
+
+      // Oversized (> 64 KiB) dropped and logged
+      onInboundProject.mockClear();
+      warnSpy.mockClear();
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: 'https://www.developmentawareness.com',
+            source: mockParent,
+            data: {
+              type: 'OS_PROJECT_SYNC',
+              sourceAppId: 'feasolab-au',
+              project: { id: 'p1', name: 'x'.repeat(70_000), location: { state: 'VIC' } },
+            },
+          }),
+        );
+      });
+      expect(onInboundProject).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[os-bridge] dropped message:',
+        'payload_too_large',
+        expect.objectContaining({ origin: 'https://www.developmentawareness.com' }),
+      );
+
+      // Flood (> 30 msg / 1000 ms) dropped and logged
+      onThemeChange.mockClear();
+      warnSpy.mockClear();
+      vi.advanceTimersByTime(1_100);
+      await act(async () => {
+        for (let i = 0; i < 35; i += 1) {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              origin: 'https://www.developmentawareness.com',
+              source: mockParent,
+              data: { type: 'OS_THEME_SYNC', theme: i % 2 === 0 ? 'light' : 'dark' },
+            }),
+          );
+        }
+      });
+      expect(onThemeChange).toHaveBeenCalledTimes(30);
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[os-bridge] dropped message:',
+        'rate_limit_exceeded',
+        expect.objectContaining({ origin: 'https://www.developmentawareness.com', limit: 30 }),
+      );
+
+      // Extra origins allowed in non-prod (rejecting wildcards) and ignored in VERCEL_ENV=production
+      setBridgeEnvOverrideForTests({
+        extraOriginsRaw: 'http://127.0.0.1:3000,https://*.vercel.app,*',
+        vercelEnv: 'preview',
+      });
+      expect(parseExtraOrigins()).toEqual(['http://127.0.0.1:3000']);
+      expect(isAllowedHostOrigin('http://127.0.0.1:3000')).toBe(true);
+      expect(buildFrameAncestorsCsp()).toBe(
+        "frame-ancestors 'self' https://www.developmentawareness.com https://developmentawareness.com http://127.0.0.1:3000",
+      );
+
+      setBridgeEnvOverrideForTests({
+        extraOriginsRaw: 'http://127.0.0.1:3000',
+        vercelEnv: 'production',
+      });
+      expect(parseExtraOrigins()).toEqual([]);
+      expect(isAllowedHostOrigin('http://127.0.0.1:3000')).toBe(false);
+      expect(buildFrameAncestorsCsp()).toBe(
+        "frame-ancestors 'self' https://www.developmentawareness.com https://developmentawareness.com",
+      );
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      resetOriginGuardForTests();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = originalActEnv;
+      if (originalParentDescriptor) {
+        Object.defineProperty(window, 'parent', originalParentDescriptor);
+      }
+      if (originalReferrerDescriptor) {
+        Object.defineProperty(document, 'referrer', originalReferrerDescriptor);
+      }
+      vi.useRealTimers();
     }
   });
 
